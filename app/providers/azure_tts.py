@@ -120,10 +120,11 @@ def _build_ssml(text: str, voice_name: str, rate: str | None) -> str:
     # Azure yêu cầu khớp locale, không chấp nhận rỗng.
     lang = "-".join(voice_name.split("-")[:2])
     safe_text = escape(text)
-    prosody_rate = rate or "+0%"
+    # Azure tính tiền mọi thẻ SSML trừ <speak> và <voice>: chỉ bọc <prosody> khi thật sự đổi tốc độ.
+    body = safe_text if rate in (None, "", "+0%") else f'<prosody rate="{rate}">{safe_text}</prosody>'
     return (
         f'<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="{lang}">'
-        f'<voice name="{voice_name}"><prosody rate="{prosody_rate}">{safe_text}</prosody></voice>'
+        f'<voice name="{voice_name}">{body}</voice>'
         f"</speak>"
     )
 
