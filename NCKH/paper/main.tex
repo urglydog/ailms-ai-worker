@@ -8,7 +8,7 @@
 % --- Goi bo sung (khong anh huong dinh dang IEEEtran) ---
 \usepackage{xcolor}
 \usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 % Danh dau cho can bo sung so lieu / thong tin (xoa truoc khi nop)
@@ -30,7 +30,7 @@ T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \maketitle
 
 \begin{abstract}
-Các khóa học trực tuyến quốc tế phần lớn được giảng bằng tiếng nước ngoài, buộc người học Việt Nam vừa nghe vừa đọc phụ đề. Bài báo đề xuất một pipeline lồng tiếng tự động cho video bài giảng, tích hợp trong hệ thống quản lý học tập: nhận dạng giọng nói có mốc thời gian, dịch bằng mô hình ngôn ngữ lớn có giới hạn độ dài từng câu, tổng hợp giọng nói và ghép âm thanh theo vị trí của từng câu gốc. Đóng góp chính là thuật toán điều chỉnh tốc độ đọc thích ứng: hệ thống so thời lượng âm thanh tổng hợp của mỗi câu với khung thời gian gốc, rút gọn theo lô các câu vượt ngưỡng rồi tăng tốc tín hiệu tối đa ba mươi phần trăm; các câu được xếp theo mốc thời gian tuyệt đối để độ trễ không cộng dồn. Video được chia thành các đoạn mười phút xử lý độc lập. Thực nghiệm trên bốn bài giảng công nghệ thông tin, năm mươi phút, cho thấy độ lệch thời lượng trung bình mỗi câu giảm từ 1,89 giây (dịch không ràng buộc) xuống 0,19 giây; âm thanh sau khi ghép có thời lượng đúng bằng video gốc với độ trễ tuyệt đối trung bình 0,40 giây. Trên hệ thống thật, mỗi phút video được xử lý trong khoảng mười sáu giây. Nghiên cứu chưa đánh giá cảm nhận của người nghe.
+Các khóa học trực tuyến quốc tế phần lớn được giảng bằng tiếng nước ngoài, buộc người học Việt Nam vừa nghe vừa đọc phụ đề. Bài báo đề xuất một pipeline lồng tiếng tự động cho video bài giảng, tích hợp trong hệ thống quản lý học tập: nhận dạng giọng nói có mốc thời gian, dịch bằng mô hình ngôn ngữ lớn có giới hạn độ dài từng câu, tổng hợp giọng nói và ghép âm thanh theo vị trí của từng câu gốc. Đóng góp chính không phải một mô hình hay thuật toán lồng tiếng mới mà là cách điều phối thích ứng các dịch vụ AI có sẵn, kiểm soát thời lượng ở hai tầng: lời nhắc dịch có giới hạn độ dài và hậu xử lý điều chỉnh tốc độ đọc. Ở tầng sau, hệ thống so thời lượng âm thanh tổng hợp của mỗi câu với khung thời gian gốc, rút gọn theo lô các câu vượt ngưỡng rồi tăng tốc tín hiệu tối đa ba mươi phần trăm; các câu được xếp theo mốc thời gian tuyệt đối để độ trễ không cộng dồn. Video được chia thành các đoạn mười phút xử lý độc lập. Thực nghiệm trên bốn bài giảng công nghệ thông tin, năm mươi phút, cho thấy độ lệch thời lượng trung bình mỗi câu giảm từ 1,89 giây (dịch không ràng buộc) xuống 0,19 giây; âm thanh sau khi ghép có thời lượng đúng bằng video gốc với độ trễ tuyệt đối trung bình 0,40 giây. Trên hệ thống thật, mỗi phút video được xử lý trong khoảng mười sáu giây. Nghiên cứu chưa đánh giá cảm nhận của người nghe.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -44,10 +44,12 @@ Các khóa học trực tuyến quốc tế phần lớn được giảng bằng
 
 Lồng tiếng thủ công tốn kém và không thể áp dụng cho hàng nghìn video bài giảng. Sự phát triển của các mô hình nhận dạng giọng nói quy mô lớn \cite{radford2023whisper}, mô hình ngôn ngữ lớn (LLM) \cite{gemini2023} và tổng hợp giọng nói (TTS) thần kinh mở ra khả năng tự động hóa toàn bộ quy trình. Dù vậy, lồng tiếng tự động khác dịch phụ đề ở một ràng buộc quan trọng: câu nói được lồng tiếng phải \emph{khớp thời lượng} với câu gốc \cite{federico2020,brannon2023}. Bản dịch tiếng Việt thường dài hơn câu tiếng Anh tương ứng; nếu phát nguyên văn, âm thanh sẽ trễ dần so với hình ảnh, còn nếu tăng tốc quá mức thì giọng đọc mất tự nhiên.
 
+Các phương pháp kiểm soát thời lượng đã công bố \cite{lakew2022,wu2023videodubber} can thiệp vào bên trong mô hình dịch và cần huấn luyện lại, trong khi một hệ thống quản lý học tập thực tế thường chỉ gọi được LLM, nhận dạng và tổng hợp giọng nói dưới dạng dịch vụ đóng qua API. Với các dịch vụ này, nhà phát triển không chỉnh được mô hình mà chỉ kiểm soát được lời nhắc, thứ tự gọi và phần hậu xử lý âm thanh; đồng thời mỗi lời gọi đều tốn chi phí và độ trễ. Khoảng trống mà bài báo hướng tới là: \emph{làm thế nào điều phối các dịch vụ AI có sẵn để bản lồng tiếng khớp thời lượng video bài giảng, với số lời gọi dịch vụ ít và đủ nhanh để vận hành trong LMS}. Bài báo không đề xuất một thuật toán lồng tiếng hay mô hình dịch mới, và không khẳng định vượt trội so với các phương pháp có huấn luyện; đóng góp nằm ở cách phối hợp các dịch vụ và được đánh giá bằng thực nghiệm tách từng thành phần trên hệ thống thật.
+
 Bài báo này trình bày một pipeline lồng tiếng tự động cho video bài giảng, được xây dựng và tích hợp trong hệ thống quản lý học tập (LMS) LinguaLearn. Các đóng góp chính gồm:
 \begin{itemize}
-\item Thuật toán \emph{điều chỉnh tốc độ đọc thích ứng} (Adaptive Speech Rate) kết hợp ba chiến lược theo từng câu: để khoảng lặng, rút gọn theo lô bằng LLM có giới hạn số vòng, và tăng tốc tín hiệu bằng FFmpeg \texttt{atempo} trong giới hạn 30\%.
-\item Quy trình \emph{dịch có ràng buộc độ dài} trong một lời gọi LLM cho mỗi đoạn: mỗi câu được gửi kèm ngân sách thời lượng và giới hạn số ký tự ước theo tốc độ đọc đo được của giọng tổng hợp, không cần huấn luyện lại mô hình dịch.
+\item Phương pháp \emph{điều phối thích ứng hai tầng} các dịch vụ AI để kiểm soát thời lượng: tầng dịch đưa ngân sách thời lượng và giới hạn số ký tự vào lời nhắc; tầng hậu xử lý (điều chỉnh tốc độ đọc thích ứng, Adaptive Speech Rate) đo thời lượng âm thanh tổng hợp rồi chọn theo từng câu giữa để khoảng lặng, rút gọn theo lô bằng LLM với số vòng giới hạn, và tăng tốc tín hiệu bằng FFmpeg \texttt{atempo} trong giới hạn 30\%.
+\item Cách ước \emph{giới hạn số ký tự} cho mỗi câu từ tốc độ đọc đo được của giọng tổng hợp, dịch cả đoạn trong một lời gọi LLM, không cần huấn luyện lại mô hình dịch.
 \item Kiến trúc xử lý \emph{phân đoạn theo lớp} (Layered Chunking) mười phút, cho phép báo tiến độ thời gian thực, chịu lỗi cục bộ, cùng các cơ chế chống trùng tác vụ và tái sử dụng kết quả nhằm giảm chi phí gọi dịch vụ AI.
 \item Đánh giá thực nghiệm về độ khớp thời lượng, thời gian xử lý và chi phí trên tập video bài giảng thực tế.
 \end{itemize}
@@ -67,7 +69,25 @@ Một hướng tiếp cận là điều khiển độ dài ngay trong mô hình 
 \subsection{Nhận dạng giọng nói và giải pháp thương mại}
 Whisper \cite{radford2023whisper} cho độ chính xác cao trên nhiều ngôn ngữ; WhisperX \cite{bain2023whisperx} bổ sung căn chỉnh mốc thời gian cấp độ từ cho âm thanh dài. Về sản phẩm, một số nền tảng chia sẻ video và dịch vụ thương mại đã cung cấp tính năng lồng tiếng tự động, tuy nhiên chúng tách rời khỏi hệ thống quản lý học tập, tính phí theo phút video và không công bố chi tiết thuật toán đồng bộ thời lượng.
 
-Khác với các nghiên cứu trên, bài báo không huấn luyện mô hình mới mà tập trung vào \emph{điều phối} các dịch vụ AI có sẵn: ràng buộc thời lượng được xử lý ở hai tầng là tầng prompt (ngân sách thời lượng và giới hạn số ký tự, gần với ý tưởng dịch đẳng cự \cite{lakew2022} nhưng thực hiện qua lời nhắc thay vì huấn luyện) và tầng hậu xử lý (rút gọn có điều kiện và điều chỉnh tốc độ đọc).
+\subsection{Khoảng trống nghiên cứu}
+Bảng~\ref{tab:gap} tóm tắt vị trí của bài báo. Các phương pháp điều khiển độ dài \cite{lakew2022,wu2023videodubber} đạt độ khớp tốt nhưng gắn với một mô hình dịch được huấn luyện riêng; các giải pháp thương mại thì đóng và tách khỏi LMS. Chưa có mô tả công khai nào về cách kết hợp kiểm soát ở tầng lời nhắc với kiểm soát ở tầng hậu xử lý khi mọi thành phần đều là dịch vụ gọi qua API, kèm số liệu về số lời gọi và thời gian xử lý. Bài báo không huấn luyện mô hình mới mà tập trung vào \emph{điều phối} các dịch vụ AI có sẵn: tầng lời nhắc dùng ngân sách thời lượng và giới hạn số ký tự (gần với ý tưởng dịch đẳng cự \cite{lakew2022} nhưng thực hiện qua lời nhắc thay vì huấn luyện), còn tầng hậu xử lý đo thời lượng thật rồi rút gọn có điều kiện và điều chỉnh tốc độ đọc. Vì khác điều kiện (có hay không huấn luyện, dữ liệu, ngôn ngữ), bài báo không so sánh trực tiếp số liệu với các công trình trên mà đánh giá đóng góp của từng tầng qua thực nghiệm tách thành phần.
+
+\begin{table}[t]
+\caption{Vị trí của bài báo so với các hướng kiểm soát thời lượng}
+\label{tab:gap}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Hướng} & \textbf{Huấn luyện} & \textbf{LLM API} & \textbf{Hậu xử lý} & \textbf{Trong LMS} \\
+\hline
+Dịch đẳng cự \cite{lakew2022} & Có & Không & Không & Không \\
+VideoDubber \cite{wu2023videodubber} & Có & Không & Không & Không \\
+Dịch vụ thương mại & -- & -- & Đóng & Không \\
+Bài báo này & Không & Có & Có & Có \\
+\hline
+\end{tabular}
+\end{table}
 
 % =====================================================================
 \section{Phương pháp đề xuất}
@@ -79,27 +99,43 @@ Hình~\ref{fig:pipeline} mô tả pipeline đề xuất. Đầu vào là một v
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}[
-  node distance=3.2mm,
-  box/.style={draw, rounded corners=2pt, text width=7.0cm, minimum height=6mm, align=center, font=\footnotesize},
-  dec/.style={draw, diamond, aspect=2.6, inner sep=1pt, align=center, font=\scriptsize},
+  node distance=3.0mm,
+  box/.style={draw, rounded corners=2pt, text width=5.4cm, minimum height=5.5mm, align=center, font=\footnotesize},
+  key/.style={box, fill=gray!15, very thick},
+  dec/.style={draw, diamond, aspect=3.2, inner sep=0.5pt, align=center, font=\scriptsize, fill=gray!15},
+  layer/.style={draw, dashed, rounded corners=3pt, inner sep=2.2mm},
+  lbl/.style={font=\scriptsize\bfseries, fill=white, inner sep=1pt},
   arr/.style={-{Stealth[length=2mm]}}]
 \node[box] (in) {Video bài giảng + ngôn ngữ đích};
-\node[box, below=of in] (chunk) {Tách âm thanh, chia đoạn cố định 10 phút};
-\node[box, below=of chunk] (asr) {Nhận dạng giọng nói (Whisper): câu + mốc thời gian\\ \scriptsize (bỏ qua nếu đã có bản ký âm từ tác vụ trước)};
-\node[box, below=of asr] (tr) {Dịch bằng LLM (một lời gọi mỗi đoạn):\\ ngân sách thời lượng + giới hạn số ký tự};
-\node[box, below=of tr] (tts) {Tổng hợp giọng nói song song (Azure TTS)};
-\node[box, below=of tts] (asr2) {Điều chỉnh tốc độ đọc thích ứng (Thuật toán~\ref{alg:asr})};
-\node[box, below=of asr2] (cat) {Xếp câu theo mốc tuyệt đối $\rightarrow$ âm thanh của đoạn};
-\node[box, below=of cat] (out) {Ghép các đoạn $\rightarrow$ tệp lồng tiếng cuối cùng};
-\foreach \a/\b in {in/chunk,chunk/asr,asr/tr,tr/tts,tts/asr2,asr2/cat,cat/out}
+\node[box, below=of in] (chunk) {Chia đoạn cố định $L = 10$ phút};
+\node[box, below=of chunk] (asr) {Nhận dạng giọng nói (Whisper): câu, mốc $b_i, e_i$};
+\node[key, below=6mm of asr] (tr) {Dịch cả đoạn bằng LLM (một lời gọi), mỗi câu kèm ngân sách $T_i^{\mathrm{orig}}$ và giới hạn ký tự $C_i$ (\ref{eq:maxchars})};
+\node[box, below=8mm of tr] (tts) {Tổng hợp giọng nói song song (Azure TTS)};
+\node[key, below=of tts] (meas) {Đo thời lượng, tính $R_i = T_i^{\mathrm{tts}} / T_i^{\mathrm{orig}}$};
+\node[dec, below=of meas] (d) {$R_i > 1{,}3$, $T_i^{\mathrm{orig}} \ge T_{\min}$\\ và còn vòng ($k < M$)?};
+\node[key, below=of d] (fit) {Tăng tốc \texttt{atempo} $\times\min(R_i, 1{,}3)$ nếu $R_i > 1$; cảnh báo nếu vẫn $R_i > 1{,}3$};
+\node[box, below=6mm of fit] (cat) {Xếp câu theo mốc tuyệt đối (\ref{eq:onset}), khớp đoạn đúng $L$};
+\node[box, below=of cat] (out) {Ghép các đoạn $\rightarrow$ tệp lồng tiếng};
+\node[key, text width=1.25cm, right=4mm of d] (rs) {Rút gọn theo lô (LLM)};
+\foreach \a/\b in {in/chunk,chunk/asr,asr/tr,tr/tts,tts/meas,meas/d,fit/cat,cat/out}
   \draw[arr] (\a) -- (\b);
-\draw[arr, dashed] (cat.east) -- ++(4mm,0) |- node[pos=0.25, right, font=\scriptsize, align=left]{lặp\\từng\\đoạn} (asr.east);
+\draw[arr] (d) -- node[right, font=\scriptsize]{không} (fit);
+\draw[arr] (d) -- node[above, font=\scriptsize]{có} (rs);
+\draw[arr] (rs.north) |- node[pos=0.25, right, font=\scriptsize]{$k{+}{+}$} (tts.east);
+\draw[arr, dotted] (meas.west) -- ++(-3mm,0) |- node[pos=0.25, left, font=\scriptsize, align=right]{cập nhật\\$\hat{c}_v$} (tr.west);
+\begin{scope}[on background layer]
+\node[layer, fit=(tr)] (L1) {};
+\node[layer, fit=(tts)(meas)(d)(fit)(rs)] (L2) {};
+\end{scope}
+\node[lbl, anchor=west] at ([xshift=2mm]L1.north west) {Tầng 1: lời nhắc dịch};
+\node[lbl, anchor=west] at ([xshift=2mm]L2.north west) {Tầng 2: hậu xử lý thích ứng (Thuật toán~\ref{alg:asr})};
 \end{tikzpicture}
-\caption{Pipeline lồng tiếng tự động đề xuất. Mỗi đoạn 10 phút được xử lý độc lập và báo tiến độ ngay khi hoàn thành.}
+\caption{Pipeline lồng tiếng đề xuất với hai tầng kiểm soát thời lượng (khung nét đứt) và vòng lặp rút gọn thích ứng. Các khối tô xám là phần đóng góp; các khối còn lại là dịch vụ có sẵn. Mỗi đoạn 10 phút được xử lý độc lập và báo tiến độ ngay khi xong.}
 \label{fig:pipeline}
 \end{figure}
 
 \subsection{Phân đoạn theo lớp}
+\label{sub:chunk}
 Video dài (tối đa 180 phút) nếu xử lý nguyên khối sẽ khiến người học phải chờ đến khi toàn bộ pipeline kết thúc, đồng thời một lỗi nhỏ có thể làm hỏng cả tác vụ. Hệ thống chia âm thanh thành $K = \lceil D / L \rceil$ đoạn cố định, với $D$ là thời lượng video và $L = 600$ giây; đoạn cuối chứa phần dư. Mỗi đoạn được xử lý độc lập qua các bước nhận dạng, dịch và tổng hợp; khi một đoạn hoàn thành, tiến độ được phát qua kênh thời gian thực để giao diện cập nhật ngay. Với bài có nhiều đoạn, các đoạn được xử lý theo \emph{dây chuyền hai công đoạn}: trong khi đoạn $k$ đang tổng hợp giọng nói và tải lên, đoạn $k+1$ đã được nhận dạng và dịch; kết quả vẫn được báo về theo đúng thứ tự đoạn. Cách này rút ngắn tổng thời gian với bài dài hơn một đoạn nhưng không đổi thời gian tới khi có đoạn đầu tiên.
 
 Mỗi đoạn được thử lại tối đa ba lần với thời gian chờ tăng theo hàm mũ. Nếu vẫn thất bại, hệ thống \emph{giữ âm thanh gốc} cho riêng đoạn đó thay vì hủy toàn bộ tác vụ; người học vẫn nghe được bản lồng tiếng ở các đoạn còn lại. Đoạn có tỷ lệ lời thoại dưới 10\% thời lượng (ví dụ phần trình chiếu không lời) được bỏ qua bước dịch và giữ nguyên âm thanh gốc.
@@ -135,25 +171,37 @@ A(R_i) =
 
 Tăng tốc được thực hiện trực tiếp trên tệp âm thanh đã tổng hợp bằng bộ lọc \texttt{atempo} của FFmpeg với hệ số $\min(R_i, R_{\max})$, giữ nguyên cao độ. Cách này không phải gọi lại dịch vụ TTS chỉ để đổi tốc độ đọc, nhưng là kéo giãn tín hiệu nên có thể ảnh hưởng tới độ tự nhiên khác với việc yêu cầu TTS đọc nhanh hơn. Ngưỡng 30\% được chọn theo kinh nghiệm vì vượt mức này giọng đọc dễ trở nên khó nghe; nghiên cứu này chưa kiểm chứng ngưỡng bằng đánh giá của người nghe.
 
-Ở nhánh thứ ba, các câu vượt ngưỡng của cả đoạn được gửi \emph{theo lô} trong một lời gọi LLM, mỗi câu kèm giới hạn số ký tự $\lfloor |t_i| \cdot 1{,}25 \cdot T_i^{\mathrm{orig}} / T_i^{\mathrm{tts}} \rfloor$ ước theo tốc độ đọc của chính câu đó, nhắm $R \approx 1{,}25$ để chừa biên dưới trần. Các câu đã rút gọn được tổng hợp lại song song và tính lại $R_i$. Số vòng rút gọn bị giới hạn bởi $M = 2$ để tránh vòng lặp vô hạn; câu vẫn vượt ngưỡng sau $M$ vòng (hoặc khi lời gọi rút gọn lỗi) được tăng tốc tối đa $\times 1{,}3$ và ghi cảnh báo để quản trị viên xem xét. Câu có khung gốc rất ngắn ($T_i^{\mathrm{orig}} < T_{\min} = 2$ giây, ví dụ lời chào hay câu cảm ơn) không được rút gọn: thực nghiệm sơ bộ cho thấy phần lớn các câu này rút gọn hai lần vẫn vượt ngưỡng, chỉ làm tăng số lần gọi LLM. Câu ngắn vẫn được lồng tiếng ở tốc độ tối đa và phần dư được bù bằng khoảng lặng phía sau nhờ cơ chế xếp câu theo mốc tuyệt đối (Mục~\ref{sub:concat}). Thuật toán~\ref{alg:asr} tóm tắt quy trình cho một đoạn.
+Ở nhánh thứ ba, các câu vượt ngưỡng của cả đoạn được gửi \emph{theo lô} trong một lời gọi LLM, mỗi câu kèm giới hạn số ký tự $C'_i = \lfloor |t_i| \cdot 1{,}25 \cdot T_i^{\mathrm{orig}} / T_i^{\mathrm{tts}} \rfloor$ ước theo tốc độ đọc của chính câu đó, nhắm $R \approx 1{,}25$ để chừa biên dưới trần. Các câu đã rút gọn được tổng hợp lại song song và tính lại $R_i$. Số vòng rút gọn bị giới hạn bởi $M = 2$ để tránh vòng lặp vô hạn; câu vẫn vượt ngưỡng sau $M$ vòng (hoặc khi lời gọi rút gọn lỗi) được tăng tốc tối đa $\times 1{,}3$ và ghi cảnh báo để quản trị viên xem xét. Câu có khung gốc rất ngắn ($T_i^{\mathrm{orig}} < T_{\min} = 2$ giây, ví dụ lời chào hay câu cảm ơn) không được rút gọn: thực nghiệm sơ bộ cho thấy phần lớn các câu này rút gọn hai lần vẫn vượt ngưỡng, chỉ làm tăng số lần gọi LLM. Câu ngắn vẫn được lồng tiếng ở tốc độ tối đa và phần dư được bù bằng khoảng lặng phía sau nhờ cơ chế xếp câu theo mốc tuyệt đối (Mục~\ref{sub:concat}).
+
+Thuật toán~\ref{alg:asr} tóm tắt quy trình cho một đoạn, kèm các trường hợp biên. Câu có khung gốc bằng 0 (mốc đầu trùng mốc cuối) được gán $R_i = 0$ để không bị chia cho 0; câu này không tăng tốc và được bước ghép đặt ngay sau câu trước. Lời gọi TTS lỗi được thử lại tối đa ba lần; nếu vẫn lỗi, cả đoạn được chạy lại (Mục~\ref{sub:chunk}) và cuối cùng giữ âm thanh gốc cho đoạn đó, còn TTS trả âm thanh rỗng thì câu được thay bằng khoảng lặng ngắn. Ràng buộc bảo toàn ngữ nghĩa nằm trong lời nhắc rút gọn: LLM được yêu cầu chỉ bỏ từ đệm, từ lặp và giữ nguyên thông tin cốt lõi, không gộp hay tách câu; câu mà LLM trả rỗng hoặc không đổi được giữ bản cũ. Pipeline \emph{không} có bước kiểm tra ngữ nghĩa tự động sau khi rút gọn; độ bảo toàn ý được đánh giá thủ công trên mẫu ngẫu nhiên (Mục~\ref{sub:results}). Bộ lọc \texttt{atempo} đổi thời lượng đúng theo hệ số nên thời lượng sau tăng tốc được tính lại là $d_i = T_i^{\mathrm{tts}}/f_i$; độ dài thật của cả đoạn được kiểm tra lại ở bước ghép. Đầu ra của thuật toán gồm âm thanh, thời lượng thực tế, hệ số tăng tốc cuối cùng, số vòng rút gọn, độ lệch còn lại $\delta_i$ và cờ cảnh báo $w_i$ cho các câu vẫn vượt ngưỡng. Trong bản triển khai hiện tại, hệ số tăng tốc và việc câu có bị rút gọn hay không được lưu cùng từng câu trong cơ sở dữ liệu, cảnh báo được ghi vào nhật ký; độ lệch còn lại được tính từ các giá trị này khi đánh giá (Mục~\ref{sec:exp}).
 
 \begin{algorithm}[t]
 \caption{Điều chỉnh tốc độ đọc thích ứng cho các câu của một đoạn}
 \label{alg:asr}
 \begin{algorithmic}[1]
 \Require câu dịch $t_1..t_n$, khung $T_1^{\mathrm{orig}}..T_n^{\mathrm{orig}}$, giọng $v$
-\State $a_i \gets \textsc{TTS}(t_i, v)$ song song; $R_i \gets |a_i| / T_i^{\mathrm{orig}}$
+\Ensure với mỗi câu: âm thanh $a_i$, thời lượng $d_i$, hệ số tăng tốc $f_i$, số vòng rút gọn $k_i$, độ lệch còn lại $\delta_i$, cờ cảnh báo $w_i$
+\Function{Synth}{$i$}
+  \If{$t_i$ không có chữ để đọc} \Return khoảng lặng ngắn \EndIf
+  \State $a_i \gets \textsc{TTS}(t_i, v)$, thử lại 3 lần; vẫn lỗi: \textbf{ném lỗi}
+  \If{$a_i$ rỗng} $a_i \gets$ khoảng lặng ngắn \EndIf
+\EndFunction
+\State \Call{Synth}{$i$} song song với mọi $i$; $k_i \gets 0$
+\State $R_i \gets |a_i| / T_i^{\mathrm{orig}}$ nếu $T_i^{\mathrm{orig}} > 0$, ngược lại $R_i \gets 0$
 \State cập nhật tốc độ đọc $\hat{c}_v$ của giọng $v$
 \For{$k = 1$ \textbf{to} $M$}
   \State $S \gets \{\, i : R_i > 1{,}3 \text{ và } T_i^{\mathrm{orig}} \ge T_{\min} \,\}$
   \If{$S = \emptyset$} \textbf{break} \EndIf
-  \State $\{t_i\}_{i \in S} \gets \textsc{LLM\_RútGọnLô}(\{t_i\}_{i \in S})$ \Comment{một lời gọi}
-  \State $a_i \gets \textsc{TTS}(t_i, v)$ song song với $i \in S$; tính lại $R_i$
+  \State $\{t'_i\}_{i \in S} \gets \textsc{LLM\_RútGọnLô}(\{(t_i, C'_i)\}_{i \in S})$
+  \If{lời gọi lỗi} \textbf{break} \EndIf
+  \State $S' \gets \{\, i \in S : t'_i \ne \varnothing,\ t'_i \ne t_i \,\}$; \textbf{if} $S' = \emptyset$ \textbf{break}
+  \State với $i \in S'$: $t_i \gets t'_i$, $k_i \gets k_i + 1$, \Call{Synth}{$i$} song song, tính lại $R_i$
 \EndFor
-\For{\textbf{each} $i$ với $R_i > 1{,}0$}
-  \State $a_i \gets \textsc{Atempo}(a_i, \min(R_i, 1{,}3))$ \Comment{không gọi lại TTS}
+\For{\textbf{each} $i$}
+  \State $f_i \gets \min(\max(R_i, 1), 1{,}3)$; \textbf{if} $f_i > 1$: $a_i \gets \textsc{Atempo}(a_i, f_i)$
+  \State $d_i \gets T_i^{\mathrm{tts}} / f_i$; $\delta_i \gets d_i - T_i^{\mathrm{orig}}$; $w_i \gets (R_i > 1{,}3)$
 \EndFor
-\State \Return $a_1..a_n$ \Comment{khoảng lặng do bước ghép, Mục~\ref{sub:concat}}
+\State \Return $\{(a_i, d_i, f_i, k_i, \delta_i, w_i)\}_{i=1}^{n}$
 \end{algorithmic}
 \end{algorithm}
 
@@ -300,7 +348,7 @@ Gộp các bước gọi mô hình là thay đổi chính về chi phí. Mỗi �
 
 Các trường hợp còn lỗi gồm: bài giảng trên lớp có tỷ lệ lời thoại thấp, nhiều câu ngắn, nên còn nhiều câu vượt ngưỡng và độ trễ lớn hơn hẳn; câu bị rút gọn đôi khi mất thuật ngữ hoặc bị cụt (Mục độ bảo toàn ý); và mốc thời gian của bộ nhận dạng giọng nói đôi khi vượt quá độ dài âm thanh, đã được xử lý bằng cách kẹp mốc.
 
-Các hạn chế của nghiên cứu gồm: (i) chưa đánh giá cảm nhận của người nghe về độ tự nhiên, độ dễ hiểu và độ khớp hình, trong khi tăng tốc bằng \texttt{atempo} là kéo giãn tín hiệu, nên kết luận của bài chỉ về độ khớp thời lượng và độ bảo toàn ý, không về chất lượng nghe; (ii) tập dữ liệu nhỏ (bốn bài, 50 phút, tiếng Anh, lĩnh vực công nghệ thông tin) và mỗi phương án chỉ chạy một lần, trong khi LLM không tất định; (iii) thời gian xử lý đo trên một máy chủ 2 vCPU dùng chung với hệ thống đang vận hành, mỗi bài một tác vụ, và phụ thuộc vào thời gian chờ cấp GPU đám mây cho bước tách nhạc; (iv) hiệu quả tái sử dụng bản ký âm và bản lồng tiếng giữa các ngôn ngữ đích chưa được đo; (v) độ bảo toàn ý do hai thành viên nhóm chấm trên 50 câu, độ đồng thuận ban đầu thấp và điểm cuối có được nhờ thống nhất.
+Các hạn chế của nghiên cứu gồm: (i) chưa đánh giá cảm nhận của người nghe về độ tự nhiên, độ dễ hiểu và độ khớp hình, trong khi tăng tốc bằng \texttt{atempo} là kéo giãn tín hiệu, nên kết luận của bài chỉ về độ khớp thời lượng và độ bảo toàn ý, không về chất lượng nghe; (ii) tập dữ liệu nhỏ (bốn bài, 50 phút, tiếng Anh, lĩnh vực công nghệ thông tin) và mỗi phương án chỉ chạy một lần, trong khi LLM không tất định (riêng phương án đề xuất được chạy hai lần, độ lệch trung bình 0,19 và 0,194 giây); (iii) chưa đo chất lượng bản dịch sau khi ràng buộc độ dài, bằng độ đo tự động như COMET hay bằng chấm của người, ngoài phần độ bảo toàn ý của câu rút gọn; (iv) thời gian xử lý đo trên một máy chủ 2 vCPU dùng chung với hệ thống đang vận hành, mỗi bài một tác vụ, và phụ thuộc vào thời gian chờ cấp GPU đám mây cho bước tách nhạc; (v) hiệu quả tái sử dụng bản ký âm và bản lồng tiếng giữa các ngôn ngữ đích chưa được đo; (vi) độ bảo toàn ý do hai thành viên nhóm chấm trên 50 câu, quy tắc chấm chỉ được thống nhất sau lượt chấm độc lập nên độ đồng thuận ban đầu thấp và điểm cuối có được nhờ thống nhất; lần đánh giá sau cần thống nhất quy tắc trước khi chấm.
 
 % =====================================================================
 \section{Kết luận}
