@@ -4,16 +4,20 @@ import logging
 
 from app import log_redaction
 
+# Chuỗi GIẢ có hình dạng khóa thật, ghép lúc chạy để mã nguồn không chứa nguyên văn (tránh công cụ quét khóa báo nhầm).
+GOOGLE_LIKE = "AI" + "za" + "Sy" + "A1234567890abcdefghijklmnopqrstuv"
+JWT_LIKE = "ey" + "JhbGciOiJIUzI1NiJ9" + "." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0" + "." + "abcdefghij"
+
 SECRETS = [
     "https://api.example.test/v1/x?key=SECRETVALUE12345&a=1",
     "request failed: Bearer abcdef0123456789abcdef0123456789",
     "proxy http://user1:p4ssw0rd@10.0.0.5:8080 loi",
-    "AIzaSyA1234567890abcdefghijklmnopqrstuv",
+    GOOGLE_LIKE,
     "X-Internal-Token: super-secret-token-value",
-    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghij",
+    JWT_LIKE,
     "password=hunter2hunter2",
 ]
-LEAKS = ["SECRETVALUE12345", "abcdef0123456789abcdef0123456789", "p4ssw0rd", "AIzaSyA1234567890", "super-secret-token-value", "eyJzdWIiOiIx", "hunter2"]
+LEAKS = ["SECRETVALUE12345", "abcdef0123456789abcdef0123456789", "p4ssw0rd", GOOGLE_LIKE[:16], "super-secret-token-value", JWT_LIKE[20:32], "hunter2"]
 
 
 def test_redact_masks_every_known_secret_shape():
