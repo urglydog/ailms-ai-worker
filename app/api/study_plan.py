@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 
+from app import log_redaction
 from app.config import settings
 from app.providers import gemini
 
@@ -124,5 +125,5 @@ async def generate_study_plan(req: AiWorkerStudyPlanReq):
         raise
     except Exception as e:
         logger.error(f"Error generating study plan: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=log_redaction.safe_error(e))
 

@@ -25,6 +25,7 @@ import shutil
 from decimal import Decimal
 from pathlib import Path
 
+from app import log_redaction
 from app import audio_utils, media
 from app import usage as usage_mod
 from app.celery_app import celery_app
@@ -53,8 +54,8 @@ async def _extract_source_transcript(lesson_id: int, video_source: str, video_ur
             # Không phải BR-DUB-11 thật (không có AiJob/Lesson.status để đánh dấu ở job này) —
             # chỉ đơn giản là job trích script này thất bại, dubbing sau này sẽ tự thử lại.
             log.warning("Khong tach duoc audio lesson %s, bo qua job trich script goc: %s", lesson_id, exc)
-            await backend_client.report_source_transcript(lesson_id, outcome="FAILED", error_message=str(exc))
-            return {"status": "FAILED", "lessonId": lesson_id, "error": str(exc)}
+            await backend_client.report_source_transcript(lesson_id, outcome="FAILED", error_message=log_redaction.safe_error(exc))
+            return {"status": "FAILED", "lessonId": lesson_id, "error": log_redaction.safe_error(exc)}
 
         actual_duration = duration_sec or int(await media.probe_duration_sec(source_audio))
         chunks = split_into_chunks(actual_duration, settings.chunk_minutes)
@@ -104,8 +105,8 @@ async def _extract_source_transcript(lesson_id: int, video_source: str, video_ur
         return {"status": "COMPLETED", "lessonId": lesson_id, "segments": len(all_segments)}
     except Exception as exc:
         log.exception("Trich script goc that bai cho lesson %s", lesson_id)
-        await backend_client.report_source_transcript(lesson_id, outcome="FAILED", error_message=str(exc))
-        return {"status": "FAILED", "lessonId": lesson_id, "error": str(exc)}
+        await backend_client.report_source_transcript(lesson_id, outcome="FAILED", error_message=log_redaction.safe_error(exc))
+        return {"status": "FAILED", "lessonId": lesson_id, "error": log_redaction.safe_error(exc)}
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 

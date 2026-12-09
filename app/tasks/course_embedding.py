@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from app import log_redaction
 from app.celery_app import celery_app
 from app.providers import gemini, supabase_vector
 from app.services import course_indexing
@@ -31,7 +32,7 @@ async def _run_and_cleanup(
         return {"status": "COMPLETED", "courseId": course_id}
     except Exception as exc:
         log.warning("Danh index embedding cho course %s that bai: %s", course_id, exc)
-        return {"status": "FAILED", "courseId": course_id, "error": str(exc)}
+        return {"status": "FAILED", "courseId": course_id, "error": log_redaction.safe_error(exc)}
     finally:
         # Client httpx module-level phải đóng ở cuối MỖI task Celery (prefork tái sử
         # dụng process, mỗi task có event loop riêng qua asyncio.run()) — xem cùng lý

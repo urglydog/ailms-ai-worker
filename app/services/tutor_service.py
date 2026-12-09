@@ -94,6 +94,7 @@ from app.config import settings
 from app.http import backend_client
 from app.providers import gemini, supabase_vector
 from app.providers.base import ProviderInvalidResponse
+from app.services import pii_redaction
 
 _TIMESTAMP_RE = re.compile(r"\[(\d{1,3}):([0-5]?\d)\]")
 #: Dinh dang moi (13/09/2026) — dung rieng cho `_answer_for_course` (tim xuyen khoa), mang them
@@ -189,7 +190,9 @@ def _wrap_student_message(text: str) -> str:
     ý ở lượt trước..."). Chỉ gỡ các thẻ ranh giới (`_neutralize_delimiters`) để nội dung không tự "đóng" khối sớm; ranh giới an toàn thật sự nằm ở việc
     Tutor Agent không có tool ghi/xóa nào để gọi (Lớp 1), tag này chỉ giảm rủi ro Gemini tự diễn
     giải nhầm văn bản học viên thành chỉ dẫn hệ thống."""
-    return f"<student_message>\n{_neutralize_delimiters(text)}\n</student_message>"
+    # Che email/SĐT/số thẻ/căn cước trước khi gửi Gemini (dịch vụ bên ngoài) — cả câu hỏi hiện tại lẫn các lượt cũ trong lịch sử.
+    redacted, _count = pii_redaction.redact(_neutralize_delimiters(text))
+    return f"<student_message>\n{redacted}\n</student_message>"
 
 
 def _build_history_contents(history: list[dict]) -> list[dict]:

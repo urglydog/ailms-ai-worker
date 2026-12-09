@@ -16,6 +16,7 @@ Bon quy tac tuyet doi khong duoc lam sai:
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app import log_redaction
 from app import usage as usage_mod
 from app.services import tutor_service, tutor_suggestions
 from app.providers.base import ProviderInvalidResponse
@@ -156,7 +157,7 @@ async def suggestions(request: TutorSuggestionsRequest) -> TutorSuggestionsRespo
             request.transcript_excerpt, request.count,
         )
     except ProviderInvalidResponse as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=log_redaction.safe_error(exc)) from exc
     return TutorSuggestionsResponse(questions=questions)
 
 
@@ -200,5 +201,5 @@ async def insight_summary(request: TutorInsightSummaryRequest) -> TutorInsightSu
     try:
         summary, actions = await tutor_suggestions.generate_insight_summary(request.model_dump())
     except ProviderInvalidResponse as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail=log_redaction.safe_error(exc)) from exc
     return TutorInsightSummaryResponse(summary=summary, actions=actions)

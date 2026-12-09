@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from app import log_redaction
 from app.celery_app import celery_app
 from app.config import settings
 
@@ -86,7 +87,7 @@ def scan_ai_lock_proposals() -> dict:
         return result
     except Exception as exc:
         log.error("scan_ai_lock_proposals that bai: %s", exc)
-        return {"error": str(exc)}
+        return {"error": log_redaction.safe_error(exc)}
 
 
 @celery_app.task(name="app.tasks.maintenance.report_unused_audio")
