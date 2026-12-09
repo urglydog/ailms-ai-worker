@@ -23,6 +23,7 @@ import re
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app import log_redaction
 from app import usage as usage_mod
 from app.config import settings
 from app.providers import gemini
@@ -107,7 +108,7 @@ async def analyze_frame(request: AnalyzeFrameReq) -> AnalyzeFrameRes:
     try:
         base64.b64decode(request.image_base64, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=f"image_base64 khong hop le: {exc}")
+        raise HTTPException(status_code=400, detail="image_base64 khong hop le")
 
     contents = [
         {
@@ -130,7 +131,7 @@ async def analyze_frame(request: AnalyzeFrameReq) -> AnalyzeFrameRes:
         )
     except Exception as e:
         log.warning("analyze_frame that bai: %s", e)
-        raise HTTPException(status_code=500, detail=f"Proctoring analyze-frame failed: {e}")
+        raise HTTPException(status_code=500, detail="Proctoring analyze-frame failed")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

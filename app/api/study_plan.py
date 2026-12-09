@@ -1,11 +1,13 @@
 import json
 import logging
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ValidationError
 
+from app import log_redaction
+from app import usage as usage_mod
 from app.config import settings
 from app.providers import gemini
 
@@ -28,6 +30,9 @@ class AiWorkerStudyPlanReq(BaseModel):
     targetDate: str
     hoursPerWeek: int
     remainingLessons: List[LessonInfo]
+    # BE gửi kèm để chi phí lời gọi được ghi đúng người dùng/khóa (trước đây các dòng log lộ trình đều UNTAGGED).
+    userId: Optional[int] = None
+    courseId: Optional[int] = None
 
 class StudyLesson(BaseModel):
     lesson_id: int
@@ -96,12 +101,13 @@ async def generate_study_plan(req: AiWorkerStudyPlanReq):
             "required": ["plan_data"]
         }
         
-        res = await gemini.generate_conversation(
-            [{"role": "user", "parts": [{"text": prompt}]}],
-            response_mime_type="application/json",
-            response_schema=schema,
-            thinking_level=settings.study_plan_thinking_level or None,
-        )
+        with usage_mod.usage_tag("STUDY_PLAN", user_id=req.userId, course_id=req.courseId):
+            res = await gemini.generate_conversation(
+                [{"role": "user", "parts": [{"text": prompt}]}],
+                response_mime_type="application/json",
+                response_schema=schema,
+                thinking_level=settings.study_plan_thinking_level or None,
+            )
         
         if isinstance(res, gemini.FunctionCall):
             raise ValueError("Expected text but got FunctionCall from Gemini")
@@ -124,5 +130,5 @@ async def generate_study_plan(req: AiWorkerStudyPlanReq):
         raise
     except Exception as e:
         logger.error(f"Error generating study plan: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=log_redaction.safe_error(e))
 

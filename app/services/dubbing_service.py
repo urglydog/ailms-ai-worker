@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
+from app import log_redaction
 from app import audio_utils, media, redis_client, source_audio, storage
 from app import usage as usage_mod
 from app.config import settings
@@ -185,7 +186,7 @@ async def run_dubbing_pipeline(
                 )
                 chunk_audio_paths.append(fallback_audio)
                 await backend_client.upsert_chunk_failed(
-                    job_id, chunk.index, start_sec=chunk.start_sec, end_sec=chunk.end_sec, error_message=str(exc),
+                    job_id, chunk.index, start_sec=chunk.start_sec, end_sec=chunk.end_sec, error_message=log_redaction.safe_error(exc),
                 )
                 await redis_client.publish_progress(
                     job_id, lesson_id, chunkIndex=chunk.index, totalChunks=len(chunks), status="FAILED",
@@ -236,12 +237,12 @@ async def run_dubbing_pipeline(
         await redis_client.publish_progress(job_id, lesson_id, status="SKIPPED")
         return {"status": "SKIPPED", "jobId": job_id}
     except SourceUnavailableError as exc:
-        await backend_client.finish_source_unavailable(job_id, error_message=str(exc))
+        await backend_client.finish_source_unavailable(job_id, error_message=log_redaction.safe_error(exc))
         await redis_client.publish_progress(job_id, lesson_id, status="FAILED")
         return {"status": "FAILED", "jobId": job_id, "reason": "SOURCE_UNAVAILABLE"}
     except Exception as exc:
         log.exception("Pipeline long tieng that bai cho job %s", job_id)
-        await backend_client.finish_failed(job_id, error_message=str(exc))
+        await backend_client.finish_failed(job_id, error_message=log_redaction.safe_error(exc))
         await redis_client.publish_progress(job_id, lesson_id, status="FAILED")
         raise
     finally:

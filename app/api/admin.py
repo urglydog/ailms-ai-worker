@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 
+from app import log_redaction
 from app.celery_app import celery_app
 from app.config import settings
 
@@ -110,5 +111,5 @@ async def get_queue_stats() -> dict:
             "task_stats": {},
             "total_result_keys": 0,
             "key_pool": [],
-            "error": str(e),
+            "error": log_redaction.safe_error(e),
         }

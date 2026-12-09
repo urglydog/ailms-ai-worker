@@ -47,6 +47,13 @@ def usage_tag(
     already_logged: bool = False,
 ):
     """Gắn nhãn tính năng cho mọi lệnh gọi AI trong khối này (kể cả các task con tạo ra trong khối)."""
+    parent = _tag.get()
+    if parent is not None:
+        # Nhãn lồng nhau đổi tên tính năng nhưng vẫn thuộc về cùng người dùng/khóa/bài của nhãn ngoài (trước đây các dòng chi phí con bị mất user_id).
+        user_email = user_email if user_email is not None else parent.user_email
+        user_id = user_id if user_id is not None else parent.user_id
+        course_id = course_id if course_id is not None else parent.course_id
+        lesson_id = lesson_id if lesson_id is not None else parent.lesson_id
     token = _tag.set(UsageTag(feature, user_email, user_id, course_id, lesson_id, already_logged))
     try:
         yield

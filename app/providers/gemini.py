@@ -207,6 +207,10 @@ class LlmResult:
     completion_tokens: int = 0
     # Token "suy nghĩ" ẩn: không nằm trong completion_tokens nhưng Google vẫn tính tiền như token đầu ra.
     thinking_tokens: int = 0
+    # Nguồn web mà Google Search Grounding thực sự dùng (tiêu đề, URL) và các truy vấn tìm kiếm đã chạy. Rỗng = model KHÔNG tìm web ở lượt này —
+    # tầng Gia sư dựa vào đây để chỉ ghi "đã tìm trên mạng" khi thật sự có tìm (trước đây model tự viết câu này dù không tìm).
+    grounding_sources: tuple[tuple[str, str], ...] = ()
+    web_search_queries: tuple[str, ...] = ()
 
     @property
     def total_tokens(self) -> int:
@@ -349,7 +353,7 @@ async def _execute_request(payload: dict) -> LlmResult | FunctionCall:
 async def generate_conversation(
     contents: list[dict], *, system_instruction: str | None = None, tools: list[dict] | None = None,
     response_mime_type: str | None = None, response_schema: dict | None = None,
-    thinking_level: str | None = None,
+    thinking_level: str | None = None, max_output_tokens: int | None = None,
 ) -> LlmResult | FunctionCall:
     """Lớp nền tảng cho mọi lệnh sinh văn bản — nhận thẳng `contents` đa lượt (multi-turn)
     thay vì 1 chuỗi prompt đơn, dùng cho UC30 Socratic Tutor cần nhớ lịch sử hội thoại
@@ -371,6 +375,10 @@ async def generate_conversation(
     if response_schema:
         generation_config = payload.setdefault("generationConfig", {})
         generation_config["responseSchema"] = response_schema
+    if max_output_tokens:
+        # Trần chống trả lời chạy dài vô hạn (token suy nghĩ cũng nằm trong trần này, nên đặt rộng so với độ dài câu trả lời thật).
+        generation_config = payload.setdefault("generationConfig", {})
+        generation_config["maxOutputTokens"] = int(max_output_tokens)
     if thinking_level:
         # Giới hạn token "suy nghĩ" ẩn (vẫn tính tiền) cho việc đơn giản như dịch/rút gọn câu.
         generation_config = payload.setdefault("generationConfig", {})
@@ -567,6 +575,19 @@ def _report_text_usage(payload: dict, model: str) -> None:
         pass
 
 
+def _parse_grounding(meta: object) -> tuple[tuple[tuple[str, str], ...], tuple[str, ...]]:
+    """Đọc `groundingMetadata` của Gemini: nguồn web (tiêu đề, URL; bỏ trùng URL, giữ thứ tự) và truy vấn tìm kiếm. Sai định dạng thì coi như không có (không bao giờ ném lỗi)."""
+    if not isinstance(meta, dict):
+        return (), ()
+    sources: dict[str, str] = {}
+    for chunk in meta.get("groundingChunks") or []:
+        web = chunk.get("web") if isinstance(chunk, dict) else None
+        if isinstance(web, dict) and isinstance(web.get("uri"), str) and web["uri"]:
+            sources.setdefault(web["uri"], str(web.get("title") or ""))
+    queries = tuple(q for q in (meta.get("webSearchQueries") or []) if isinstance(q, str) and q)
+    return tuple((title, uri) for uri, title in sources.items()), queries
+
+
 def _parse_response(payload: dict, model: str) -> LlmResult | FunctionCall:
     """Chuyển JSON của Gemini thành dataclass; sai định dạng thì raise."""
     try:
@@ -582,12 +603,15 @@ def _parse_response(payload: dict, model: str) -> LlmResult | FunctionCall:
                 
         text = "".join(p.get("text", "") for p in parts)
         usage = payload.get("usageMetadata", {})
+        sources, queries = _parse_grounding(candidate.get("groundingMetadata"))
         return LlmResult(
             text=text,
             model=model,
             prompt_tokens=int(usage.get("promptTokenCount", 0)),
             completion_tokens=int(usage.get("candidatesTokenCount", 0)),
             thinking_tokens=int(usage.get("thoughtsTokenCount", 0)),
+            grounding_sources=sources,
+            web_search_queries=queries,
         )
     except (KeyError, IndexError, TypeError) as exc:
         raise ProviderInvalidResponse(f"Gemini tra ve du lieu khong dung dinh dang: {exc}") from exc
