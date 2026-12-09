@@ -16,6 +16,7 @@ Bon quy tac tuyet doi khong duoc lam sai:
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
+from app import usage as usage_mod
 from app.services import tutor_service, tutor_suggestions
 from app.providers.base import ProviderInvalidResponse
 
@@ -55,6 +56,8 @@ class TutorAskRequest(BaseModel):
     #: giá trị thì mới chạy nhánh phân loại bài học mới, xem `tutor_service.answer`.
     course_id: int | None = None
     current_lesson_id: int | None = None
+    #: Chủ của lượt hỏi (BE lấy từ phiên đăng nhập, không phải từ client) — chỉ để gắn nhãn chi phí AI theo người dùng; không đưa vào prompt.
+    user_id: int | None = None
 
 
 class TutorAskResponse(BaseModel):
@@ -87,7 +90,10 @@ async def ask(request: TutorAskRequest) -> TutorAskResponse:
     )
 
     if request.course_id is not None and request.current_lesson_id is not None:
-        result = await tutor_service.answer(request.course_id, request.current_lesson_id, **common_kwargs)
+        with usage_mod.usage_tag(
+            "TUTOR_CHAT", user_id=request.user_id, course_id=request.course_id, lesson_id=request.current_lesson_id,
+        ):
+            result = await tutor_service.answer(request.course_id, request.current_lesson_id, **common_kwargs)
     elif request.lesson_id == -1:
         # BUG THẬT (12/10/2026) — `lesson_id=-1` là sentinel "không gắn bài học nào" (QuizService
         # giải thích câu hỏi trắc nghiệm), nhưng trước đây vẫn bị route qua `answer_single_lesson()`

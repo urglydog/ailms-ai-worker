@@ -140,6 +140,10 @@ class Settings(BaseSettings):
     study_plan_thinking_level: str = "low"        # lập kế hoạch học: JSON theo schema cố định (cần xếp lịch)
     proctoring_risk_thinking_level: str = "minimal"   # giám sát thi: đánh giá rủi ro từ số lần vi phạm
     proctoring_frame_thinking_level: str = "low"      # giám sát thi: phân tích khung hình (ảnh) — thận trọng hơn
+    # Gia sư AI hỏi đáp (09/12/2026). Đo thật 77 lượt: không đặt mức nào thì model suy nghĩ trung bình 1.066 token (tối đa 2.440) mỗi lời gọi, tính tiền như token đầu ra, trong khi câu trả lời
+    # chỉ ~400 token. Hạ xuống "low" + đặt trần đầu ra (gồm cả token suy nghĩ) để chặn câu trả lời chạy dài. Đặt rỗng / 0 để quay về hành vi cũ.
+    tutor_thinking_level: str = "low"
+    tutor_max_output_tokens: int = 4096
 
     # Thư mục file trung gian. Phải dọn sau mỗi job, tối đa 24 giờ (BR-STORAGE-01).
     temp_dir: str = "/tmp/lms-processing"

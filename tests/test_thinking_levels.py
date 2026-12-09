@@ -125,13 +125,15 @@ async def test_generate_with_tools_forwards_the_thinking_level():
         assert seen["thinking_level"] is None
 
 
-def test_tutor_chat_calls_do_not_set_a_thinking_level():
-    """Gia sư AI hỏi đáp phải giữ mức suy nghĩ mặc định của model (cần suy luận); chỉ tiêu đề và giải thích quiz được hạ."""
+def test_tutor_chat_calls_use_the_configured_thinking_level_and_output_cap():
+    """09/12/2026 — Gia sư hỏi đáp từng giữ mức suy nghĩ mặc định (đo thật: ~1.066 token suy nghĩ/lời gọi, tối đa 2.440, đắt hơn cả câu trả lời).
+    Nay mọi lệnh sinh của Gia sư đi qua MỘT hàm `_generate_answer` truyền `TUTOR_THINKING_LEVEL` + `TUTOR_MAX_OUTPUT_TOKENS` (đặt rỗng/0 để tắt)."""
     import inspect
 
+    assert settings.tutor_thinking_level == "low"
+    assert settings.tutor_max_output_tokens == 4096
     source = inspect.getsource(tutor_service)
-    chat_start = source.index("async def _answer_with_context") if "async def _answer_with_context" in source else 0
-    # Hai lệnh generate_conversation (hỏi đáp có/không có ngữ cảnh) không được truyền thinking_level.
-    for chunk in source.split("gemini.generate_conversation(")[1:]:
-        call = chunk.split(")\n", 1)[0]
-        assert "thinking_level" not in call
+    chunks = source.split("gemini.generate_conversation(")[1:]
+    assert len(chunks) == 1, "moi lenh sinh cua Gia su hoi dap phai di qua _generate_answer"
+    call = chunks[0].split("\n    )\n", 1)[0]
+    assert "settings.tutor_thinking_level" in call and "settings.tutor_max_output_tokens" in call
