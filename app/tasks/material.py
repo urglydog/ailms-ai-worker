@@ -19,6 +19,7 @@ import logging
 import json
 from decimal import Decimal
 
+from app import log_redaction
 from app import redis_client
 from app.config import settings
 from app import usage as usage_mod
@@ -26,7 +27,7 @@ from app.celery_app import celery_app
 from app.http import backend_client
 from app.models import Segment
 from app.providers import gemini, supabase_vector
-from app.services import material_options, translation
+from app.services import material_options, material_validation, translation
 
 log = logging.getLogger(__name__)
 
@@ -116,8 +117,8 @@ async def _run_and_cleanup(generation_id: int) -> dict:
             return {"status": "FAILED"}
     except Exception as e:
         log.exception("Loi sinh hoc lieu")
-        await backend_client.finish_material_generation(generation_id, outcome="FAILED", error_message=str(e))
-        return {"status": "FAILED", "error": str(e)}
+        await backend_client.finish_material_generation(generation_id, outcome="FAILED", error_message=log_redaction.safe_error(e))
+        return {"status": "FAILED", "error": log_redaction.safe_error(e)}
     finally:
         await asyncio.gather(
             backend_client.aclose(),
@@ -133,6 +134,7 @@ async def _generate_mindmap(text: str, language: str, quantity: str | None = Non
     prompt = f"""
     Ban la mot chuyen gia giao duc. Hay tao mot so do tu duy (Mindmap) bang Mermaid.js cho noi dung bai hoc sau day.
     Yeu cau:
+    0. CHI dung thong tin co trong "Noi dung" ben duoi; KHONG tu bo sung kien thuc ben ngoai, KHONG doan neu noi dung khong neu.
     1. Chi tra ve ma nguon Mermaid, khong giai thich gi them.
     2. Su dung cu phap flowchart cua Mermaid (bat dau bang 'flowchart TD').
     3. {depth_line}
@@ -181,6 +183,7 @@ async def _generate_flashcards(
     prompt = f"""
     Ban la mot chuyen gia giao duc. Hay tao mot bo Flashcards (The ghi nho) cho noi dung bai hoc sau day.
     Yeu cau:
+    0. CHI dung thong tin co trong "Noi dung" ben duoi; KHONG tu bo sung kien thuc ben ngoai, KHONG doan neu noi dung khong neu.
     1. Chi tra ve JSON Array, khong giai thich gi them.
     2. Moi the co "front_text" (cau hoi/thuat ngu) va "back_text" (giai thich/dinh nghia).
     3. Dinh dang JSON chinh xac: [{{"front_text": "...", "back_text": "..."}}, ...]
@@ -204,10 +207,12 @@ async def _generate_flashcards(
         content = content.strip()
         
         try:
-            data = json.loads(content)
-            if isinstance(data, list) and len(data) > 0 and "front_text" in data[0] and "back_text" in data[0]:
+            cards, dropped = material_validation.clean_flashcards(json.loads(content))
+            if cards:
+                if dropped:
+                    log.warning("Flashcard: loai %s/%s the sai dinh dang", dropped, dropped + len(cards))
                 usage = {"promptTokens": response.prompt_tokens, "completionTokens": response.completion_tokens, "totalTokens": response.total_tokens, "thinkingTokens": response.thinking_tokens, "model": response.model}
-                return data, usage
+                return cards, usage
         except json.JSONDecodeError:
             pass
             
@@ -224,6 +229,7 @@ async def _generate_quizzes(
     prompt = f"""
     Ban la mot chuyen gia giao duc. Hay tao mot bo cau hoi trac nghiem (Quiz) cho noi dung bai hoc sau day.
     Yeu cau:
+    0. CHI dung thong tin co trong "Noi dung" ben duoi; KHONG tu bo sung kien thuc ben ngoai, KHONG doan neu noi dung khong neu. Dap an dung phai co co so trong noi dung.
     1. Chi tra ve JSON Array, khong giai thich gi them.
     2. Moi cau hoi co "content" (noi dung cau hoi), "options" (mang DUNG 4 phuong an), "correct_answer" (chuoi nguyen van 1 trong 4 phuong an), "topic_tag" (1 chu de ngan gon nhat bang chu thuong, vi du: 'vong lap for'), va "video_timestamp" (giay, uoc luong thoi diem trong video ma cau hoi nay de cap den).
     3. KHONG sinh giai thich (explanation).
@@ -248,10 +254,12 @@ async def _generate_quizzes(
         content = content.strip()
         
         try:
-            data = json.loads(content)
-            if isinstance(data, list) and len(data) > 0 and "content" in data[0] and "options" in data[0] and len(data[0]["options"]) == 4 and "correct_answer" in data[0] and "topic_tag" in data[0] and "video_timestamp" in data[0]:
+            questions, dropped = material_validation.clean_quizzes(json.loads(content))
+            if questions:
+                if dropped:
+                    log.warning("Quiz: loai %s/%s cau (thieu/trung lua chon, dap an khong khop lua chon nao)", dropped, dropped + len(questions))
                 usage = {"promptTokens": response.prompt_tokens, "completionTokens": response.completion_tokens, "totalTokens": response.total_tokens, "thinkingTokens": response.thinking_tokens, "model": response.model}
-                return data, usage
+                return questions, usage
         except json.JSONDecodeError:
             pass
             
