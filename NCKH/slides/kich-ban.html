@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Kịch bản thuyết trình — SSRC-II'2026</title>
+<style>
+:root{--blue:#21409a;--blue2:#3459b8;--gold:#f6b21b;--ink:#1d2433;--mute:#5b6477;--soft:#eef2fb;--red:#d32f2f;--green:#2e7d32;--bg:#f5f7fb}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+aside{position:fixed;top:0;left:0;bottom:0;width:270px;background:var(--blue);color:#fff;overflow:auto;padding:18px 0}
+aside h1{font-size:17px;margin:0 18px 4px}aside .sub{font-size:13px;opacity:.8;margin:0 18px 14px}
+aside a{display:block;color:#dfe6fb;text-decoration:none;font-size:14px;padding:6px 18px;border-left:4px solid transparent}
+aside a:hover,aside a.on{background:#ffffff1a;border-left-color:var(--gold);color:#fff}
+aside h4{margin:14px 18px 4px;font-size:12px;letter-spacing:.5px;color:var(--gold);text-transform:uppercase}
+main{margin-left:270px;padding:28px 48px 80px;max-width:1100px}
+.top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.top button{border:1px solid var(--blue);background:#fff;color:var(--blue);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:14px}
+.top button.on{background:var(--blue);color:#fff}
+.timer{margin-left:auto;font-size:14px;color:var(--mute)}
+section{background:#fff;border-radius:14px;box-shadow:0 1px 3px #0001;padding:22px 28px;margin-bottom:22px;scroll-margin-top:16px}
+section h2{margin:0 0 4px;color:var(--blue);font-size:22px}
+.meta{font-size:13px;color:var(--mute);margin-bottom:12px}
+.meta b{background:var(--soft);color:var(--blue);padding:1px 8px;border-radius:10px;margin-right:6px}
+.say{font-size:19px;border-left:5px solid var(--blue);padding:4px 0 4px 18px;margin:10px 0}
+.say p{margin:0 0 12px}
+.say em{font-style:normal;background:#fff3cf;padding:0 3px;border-radius:3px;font-weight:700}
+.tip{background:#eaf5ea;border-left:5px solid var(--green);border-radius:8px;padding:10px 16px;margin-top:12px;font-size:15px}
+.more{margin-top:12px}
+.more summary{cursor:pointer;color:var(--blue2);font-weight:700;font-size:15px}
+.more div{background:var(--soft);border-radius:8px;padding:12px 16px;margin-top:8px;font-size:15.5px}
+.more div p{margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0}
+th{background:var(--blue);color:#fff;text-align:left;padding:7px 10px}
+td{border-bottom:1px solid #dde3ef;padding:7px 10px;vertical-align:top}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:10px 0}
+.card{background:var(--soft);border-top:5px solid var(--blue);border-radius:10px;padding:12px 14px;font-size:15px}
+.card h3{margin:0 0 6px;font-size:17px;color:var(--blue)}
+.card.gold{border-top-color:var(--gold);background:#fff8e6}
+.formula{font-family:"Cambria Math",Cambria,serif;font-size:20px;background:#fff;border:2px dashed var(--blue2);border-radius:8px;padding:6px 14px;display:inline-block;margin:6px 0}
+.qa details{border-bottom:1px solid #e3e8f2;padding:8px 0}
+.qa summary{cursor:pointer;font-weight:700;font-size:16px}
+.qa p{margin:8px 0 0 18px;font-size:15.5px}
+body.read .more div,body.read .tip{display:none}
+body.read .more summary{display:none}
+@media print{aside,.top{display:none}main{margin:0;padding:0}section{box-shadow:none;break-inside:avoid}.more div{display:block!important}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Kịch bản thuyết trình</h1>
+  <div class="sub">SSRC-II'2026 · 8 phút + 2 phút hỏi đáp</div>
+  <nav id="nav"></nav>
+</aside>
+<main>
+<div class="top">
+  <button id="bAll" class="on">Đầy đủ (lời nói + giải thích)</button>
+  <button id="bRead">Chỉ lời nói</button>
+  <button onclick="document.querySelectorAll('.more').forEach(d=>d.open=true)">Mở hết giải thích</button>
+  <span class="timer" id="tot"></span>
+</div>
+
+<!-- ================= MỞ ĐẦU ================= -->
+<section id="s1" data-t="0:30" data-g="Mở đầu"><h2>Slide 1–2 · Ảnh bìa SSRC và trang giới thiệu</h2>
+<div class="say">
+<p>Kính chào quý thầy cô và các bạn. Em là <em>[tên]</em>. Hôm nay nhóm em xin trình bày bài báo <em>“Pipeline lồng tiếng tự động cho video bài giảng trực tuyến với cơ chế điều chỉnh tốc độ đọc thích ứng”</em>.</p>
+<p>Nhóm gồm bạn Nguyễn Hữu Sang, bạn Nguyễn Chí Thiện, dưới sự hướng dẫn của cô ThS. Nguyễn Thị Hoàng Khánh.</p>
+</div>
+</section>
+
+<section id="s2" data-t="0:15" data-g="Mở đầu"><h2>Slide 3 · Nội dung trình bày</h2>
+<div class="say"><p>Bài trình bày gồm sáu phần: bối cảnh và vấn đề, khoảng trống nghiên cứu, phương pháp điều phối hai tầng, thực nghiệm và kết quả, hạn chế, và cuối cùng là kết luận.</p></div>
+</section>
+
+<!-- ================= 01 ================= -->
+<section id="s3" data-t="0:35" data-g="01 · Bối cảnh, vấn đề"><h2>Slide 4 · Bối cảnh: phụ đề chia đôi sự chú ý</h2>
+<div class="say">
+<p>Phần lớn khóa học công nghệ chất lượng cao được giảng bằng tiếng Anh. Người học Việt Nam thường xem kèm phụ đề.</p>
+<p>Nhưng với bài giảng lập trình, mắt vừa phải đọc phụ đề, vừa phải nhìn code và thao tác trên màn hình. Theo lý thuyết học đa phương tiện, kênh thị giác bị quá tải, làm <em>tăng tải nhận thức</em>.</p>
+<p>Lồng tiếng giải quyết được việc này: tai nghe lời giảng, mắt dành cho nội dung. Nhưng lồng tiếng thủ công thì không thể làm cho hàng nghìn video. Vì vậy mục tiêu của nhóm là <em>lồng tiếng tự động, tích hợp ngay trong hệ thống học tập</em>.</p>
+</div>
+<details class="more"><summary>Giải thích thêm nếu bị hỏi</summary><div>
+<p><b>Lý thuyết học đa phương tiện</b> (Mayer): người học xử lý hình và tiếng bằng hai kênh riêng. Khi chữ phụ đề và hình code cùng đi vào kênh thị giác, hai luồng tranh nhau → hiệu ứng “chia đôi sự chú ý” (split-attention).</p>
+</div></details>
+</section>
+
+<section id="s4" data-t="0:50" data-g="01 · Bối cảnh, vấn đề"><h2>Slide 5 · Vấn đề: bản lồng tiếng phải khớp thời lượng</h2>
+<div class="say">
+<p>Hiện nay có thể tự động hóa cả chuỗi: nhận dạng giọng nói, dịch bằng mô hình ngôn ngữ lớn, rồi đọc bằng giọng tổng hợp.</p>
+<p>Cái khó là: câu tiếng Việt thường <em>dài hơn</em> câu tiếng Anh. Đây là hai câu đầu của bài 1 trong thực nghiệm, dịch không ràng buộc: câu gốc dài 2,8 đến 4,7 giây, bản tiếng Việt đọc mất 5,3 đến 6,1 giây. Câu sau chỉ bắt đầu khi câu trước đọc xong, nên phần dư <em>cộng dồn</em>: câu 2 trễ 3,2 giây, câu 3 trễ 4,3 giây, và kết thúc muộn 5,6 giây (slide hiện 2 câu mẫu, biểu đồ có 3 câu).</p>
+<p>Chỉ ba câu đã trễ gần 6 giây. Nhóm đo thật trên một bài giảng 15 phút: ghép theo cách đơn giản thì cuối bài <em>trễ tới 96 giây</em>.</p>
+<p>Câu hỏi nghiên cứu: chỉ dùng các dịch vụ AI có sẵn gọi qua API, không huấn luyện lại mô hình, làm sao để bản lồng tiếng khớp thời lượng, với ít lời gọi và đủ nhanh cho một hệ thống thật?</p>
+</div>
+<details class="more"><summary>Số 96 giây đo thế nào?</summary><div>
+<p>Đo thật ngày 11/11/2026, không phải ước lượng: <b>bài giảng trên lớp dài 15 phút</b> (bài khó nhất trong 4 bài), lồng tiếng bằng phiên bản pipeline lúc đó, ghép bằng cách <b>chèn trước mỗi câu một khoảng lặng cố định</b> bằng đúng khoảng lặng của bản gốc.</p>
+<p>Tập lệnh <code>check_full_length.py</code> ghép lại các file câu thật thành audio cả bài rồi đo: tổng độ dài dài hơn video tới +95,9 giây, câu cuối trễ khoảng 96 giây. Ba bài còn lại trễ tối đa 8–22 giây.</p>
+<p>Kết quả này là lý do nhóm đổi sang <b>xếp câu theo mốc tuyệt đối</b> (slide 9).</p>
+</div></details>
+</section>
+
+<!-- ================= 02 ================= -->
+<section id="s5" data-t="0:45" data-g="02 · Khoảng trống"><h2>Slide 6 · Các hướng kiểm soát thời lượng đã có</h2>
+<div class="say">
+<p>Đã có ba hướng giải quyết bài toán khớp thời lượng.</p>
+<p>Thứ nhất là <em>dịch đẳng cự</em> của Lakew và cộng sự năm 2022: huấn luyện mô hình dịch để bản dịch có số ký tự xấp xỉ câu nguồn.</p>
+<p>Thứ hai là <em>VideoDubber</em> của Wu và cộng sự năm 2023: đưa thời lượng tiếng nói vào trong mô hình dịch, để khống chế độ dài đến từng âm.</p>
+<p>Cả hai đều cho kết quả tốt, nhưng đều phải <em>huấn luyện lại mô hình dịch</em>. Một hệ thống học tập thực tế chỉ gọi LLM qua API nên không làm được việc đó.</p>
+<p>Thứ ba là <em>các dịch vụ lồng tiếng thương mại</em>: tự động, nhưng tách rời khỏi hệ thống học tập, tính phí theo phút video và không công bố cách đồng bộ.</p>
+</div>
+<details class="more" open><summary>Giới thiệu chi tiết ba hướng (đọc trước để trả lời câu hỏi)</summary><div>
+<div class="cards">
+ <div class="card"><h3>1. Dịch đẳng cự (Isometric MT)</h3>
+  <p><b>Ý tưởng:</b> “đẳng cự” = bản dịch <b>dài bằng</b> câu gốc. Nếu số ký tự tương đương thì thời gian đọc cũng gần tương đương.</p>
+  <p><b>Cách làm:</b> khi huấn luyện mô hình dịch máy, đưa thêm thông tin độ dài (bản dịch đang ngắn, vừa hay dài so với câu nguồn) để mô hình <b>học</b> cách sinh câu dài vừa đủ. Khi dịch có thể sinh nhiều phương án rồi chọn bản có độ dài gần nhất.</p>
+  <p><b>Hạn chế với bài toán của nhóm:</b> phải có mô hình dịch riêng và dữ liệu để huấn luyện; chỉ kiểm soát <b>số ký tự</b>, không đo thời lượng đọc thật.</p></div>
+ <div class="card"><h3>2. VideoDubber</h3>
+  <p><b>Ý tưởng:</b> số ký tự chưa phản ánh đúng thời gian nói (mỗi âm dài ngắn khác nhau). Vậy cho mô hình dịch biết luôn <b>thời lượng tiếng nói</b>.</p>
+  <p><b>Cách làm:</b> mô hình dịch được huấn luyện kèm thông tin thời lượng ở mức âm vị; khi sinh từng từ, nó biết đã “tiêu” bao nhiêu thời gian và còn lại bao nhiêu, nên bản dịch khớp tổng thời lượng mục tiêu.</p>
+  <p><b>Hạn chế:</b> chính xác hơn nhưng phức tạp hơn; vẫn phải <b>huấn luyện lại</b> mô hình dịch riêng, không dùng được với LLM gọi qua API.</p></div>
+ <div class="card gold"><h3>3. Dịch vụ lồng tiếng thương mại</h3>
+  <p><b>Là gì:</b> tính năng lồng tiếng tự động của các nền tảng video và các dịch vụ AI dubbing trả phí.</p>
+  <p><b>Cách làm (nhìn từ ngoài):</b> người dùng tải video lên, hệ thống tự nhận dạng, dịch, đọc và trả về video đã lồng tiếng.</p>
+  <p><b>Hạn chế:</b> là “hộp đen”: không công bố thuật toán đồng bộ, không có số liệu về số lời gọi hay thời gian xử lý; nằm ngoài LMS nên phải tải video ra ngoài; tính phí theo phút video.</p></div>
+</div>
+<p><b>Câu chốt:</b> hai hướng nghiên cứu thì <b>đóng góp ở mô hình</b>; nhóm em không sửa được mô hình nên <b>đóng góp ở cách điều phối</b> các dịch vụ có sẵn.</p>
+</div></details>
+</section>
+
+<section id="s6" data-t="0:40" data-g="02 · Khoảng trống"><h2>Slide 7 · Khoảng trống nghiên cứu và đóng góp</h2>
+<div class="say">
+<p><em>Khoảng trống</em> mà nhóm hướng tới là: khi mọi thành phần, nhận dạng, LLM và giọng nói, đều là dịch vụ đóng gọi qua API, thì phối hợp chúng thế nào để bản lồng tiếng khớp thời lượng, ít lời gọi và đủ nhanh?</p>
+<p>Khi không sửa được mô hình, nhóm chỉ điều khiển được ba thứ: lời nhắc gửi LLM, thứ tự và số lời gọi, và phần xử lý âm thanh sau cùng.</p>
+<p>Từ đó nhóm đề xuất <em>điều phối thích ứng hai tầng</em>. Tầng một ở lời nhắc, trước khi đọc: báo cho LLM thời lượng và số ký tự tối đa của mỗi câu. Tầng hai ở hậu xử lý, sau khi đọc: đo thời lượng thật rồi quyết định giữ, tăng tốc hay rút gọn. “Thích ứng” nghĩa là quyết định riêng cho từng câu, dựa trên số đo thật.</p>
+<p>Nhóm nói rõ: không đề xuất mô hình mới và không khẳng định vượt trội so với các phương pháp có huấn luyện. Với bốn bài giảng, 780 câu, toàn bộ chỉ cần 20 lời gọi LLM và khoảng 16 giây xử lý cho mỗi phút video.</p>
+</div>
+<details class="more" open><summary>Số liệu từng bài: 20 lời gọi LLM và 1.034 lần đọc giọng từ đâu?</summary><div>
+<table><tr><th>Bài</th><th>Độ dài</th><th>Số câu</th><th>Đoạn 10'</th><th>LLM dịch</th><th>LLM rút gọn</th><th>Tổng hợp giọng</th></tr>
+<tr><td>1</td><td>9,4 phút</td><td>131</td><td>1</td><td>1</td><td>2</td><td>158</td></tr>
+<tr><td>2</td><td>13,6 phút</td><td>185</td><td>2</td><td>2</td><td>4</td><td>320</td></tr>
+<tr><td>3</td><td>12,0 phút</td><td>181</td><td>2</td><td>2</td><td>4</td><td>267</td></tr>
+<tr><td>4</td><td>15,0 phút</td><td>283</td><td>2</td><td>2</td><td>3</td><td>289</td></tr>
+<tr><td><b>Tổng</b></td><td>50 phút</td><td>780</td><td>7</td><td>7</td><td>13</td><td>1.034</td></tr></table>
+<p><b>Đây là số đo thực tế, không phải mức tối đa.</b> Mức tối đa của rút gọn là 7 đoạn × 2 vòng = 14 lời gọi. Thực tế 13 vì ở bài 4 có một đoạn rút gọn 1 vòng là đủ (vòng 2 chỉ chạy khi vẫn còn câu R &gt; 1,3 đủ dài). Bài 4 chỉ có 5 câu được rút gọn vì phần lớn câu dư là câu ngắn dưới 2 giây.</p>
+<p><b>Vì sao không phải 50 ÷ 10 = 5 lời gọi dịch?</b> Mỗi bài là một tác vụ riêng, chia đoạn riêng: bài 13,6 phút thành 2 đoạn chứ không gộp phần lẻ với bài khác.</p>
+<p><b>1.034 lần đọc giọng = 780 lượt đọc đầu + 254 lượt đọc lại</b> các câu đã bị rút gọn (165 câu, câu qua 2 vòng thì đọc lại 2 lần). Tăng tốc bằng atempo không cần đọc lại.</p>
+<p><b>16,2 giây/phút</b> đo ở một lần chạy khác: 4 tác vụ thật qua giao diện web trên máy chủ (slide vận hành).</p>
+</div></details>
+</section>
+
+<!-- ================= 03 ================= -->
+<section id="s7" data-t="0:45" data-g="03 · Phương pháp"><h2>Slide 8 · Tổng quan pipeline</h2>
+<div class="say">
+<p>Đây là toàn bộ pipeline. Video được chia thành các đoạn 10 phút, mỗi đoạn xử lý độc lập. Whisper nhận dạng giọng nói, lấy mốc thời gian theo từ đầu tiên của câu.</p>
+<p><em>Tầng 1</em>, khung vàng phía trên: dịch cả đoạn trong một lời gọi LLM, kèm ngân sách thời lượng và giới hạn ký tự.</p>
+<p><em>Tầng 2</em>, khung vàng phía dưới: đọc bằng Azure TTS, đo tỷ số R, câu quá dài thì rút gọn theo lô rồi đọc lại, cuối cùng tăng tốc bằng atempo.</p>
+<p>Sau đó xếp câu theo mốc tuyệt đối, trộn nhạc nền, và phát trên Dual Player: video gốc tắt tiếng cùng file âm thanh lồng tiếng. Các khối màu xám là phần đóng góp của nhóm.</p>
+</div>
+<details class="more" open><summary>Giải thích các thuật ngữ trên sơ đồ</summary><div>
+<table>
+<tr><th style="width:210px">Thuật ngữ</th><th>Nghĩa</th></tr>
+<tr><td><b>T</b> (hoặc T<sub>i</sub>)</td><td>Thời lượng câu gốc thứ i, tính bằng giây = mốc kết thúc − mốc bắt đầu do Whisper trả về.</td></tr>
+<tr><td><b>T<sub>tts</sub></b></td><td>Thời lượng file giọng đọc tổng hợp của câu đó, <b>đo thật</b> từ file âm thanh.</td></tr>
+<tr><td><b>R = T<sub>tts</sub> / T</b></td><td>Câu đọc dài gấp mấy lần khung gốc. R = 1,2 nghĩa là dài hơn 20%.</td></tr>
+<tr><td><b>Ngân sách thời lượng</b></td><td>Trong lời nhắc dịch, mỗi câu được ghi kèm số giây của câu gốc (ví dụ “[12] 3,84 giây”). <b>Vì sao vẫn gửi khi đã có giới hạn ký tự?</b> (1) Ở tác vụ đầu tiên của một giọng đọc chưa đo được tốc độ đọc ĉ<sub>v</sub>, nên chưa tính được C; lúc đó chỉ có số giây để LLM bám vào. (2) Thực nghiệm cho thấy chỉ gửi số giây (V2) giảm lệch 34%, còn thêm giới hạn ký tự (V3) giảm tiếp 77%: <b>giới hạn ký tự mới là phần chính</b>, số giây là phần dự phòng và ngữ cảnh. Có thể bỏ số giây khi đã có ĉ<sub>v</sub>, nhưng nhóm chưa thử nên không khẳng định.</td></tr>
+<tr><td><b>Giới hạn ký tự C<sub>i</sub></b></td><td>Số ký tự tối đa của câu dịch = tốc độ đọc của giọng (ký tự/giây) × số giây câu gốc × 1,15. <b>Không phải</b> “dài hơn câu gốc tiếng Anh 15% ký tự”: nó tính theo thời gian đọc của giọng tiếng Việt, vì câu Việt và câu Anh cùng số ký tự nhưng đọc mất thời gian khác nhau. LLM “đếm chữ” tốt hơn “đếm giây” nên đây là ràng buộc chính.</td></tr>
+<tr><td><b>Azure TTS · 16 song song</b></td><td>Gửi tối đa 16 yêu cầu đọc giọng <b>cùng lúc</b> lên Azure thay vì lần lượt từng câu → nhanh hơn nhiều lần. Giới hạn 16 để không bị Azure chặn vì gọi quá nhiều.</td></tr>
+<tr><td><b>Rút gọn theo lô</b></td><td>Gom <b>tất cả</b> câu có R &gt; 1,3 của một đoạn vào <b>một</b> lời gọi LLM (“rút gọn giúp các câu 3, 7, 15…”), thay vì mỗi câu một lời gọi. Tối đa 2 vòng.</td></tr>
+<tr><td><b>Khung ≥ 2 s</b></td><td>Chỉ câu có thời lượng gốc từ 2 giây trở lên mới được đưa đi rút gọn. Câu ngắn hơn (“Thank you.”, “Okay.”) rút gọn cũng không vừa, nên bỏ qua để tiết kiệm lời gọi.</td></tr>
+<tr><td><b>Tăng tốc atempo</b></td><td>Bộ lọc <code>atempo</code> của FFmpeg: phát nhanh hơn nhưng <b>giữ nguyên cao độ</b>, giọng không bị “the thé” như tua nhanh băng cát-xét. Làm trên file có sẵn nên không gọi lại TTS.</td></tr>
+<tr><td><b>k++</b> (mũi tên đỏ)</td><td>Câu đã rút gọn được đọc lại, đếm thêm một vòng (k là số vòng rút gọn).</td></tr>
+<tr><td><b>ĉ<sub>v</sub></b> (mũi tên chấm)</td><td>Tốc độ đọc của giọng v (ký tự/giây) đo được sau mỗi lần đọc, gửi ngược lại để tính giới hạn ký tự cho lần dịch sau.</td></tr>
+</table>
+</div></details>
+</section>
+
+<section id="s8" data-t="0:40" data-g="03 · Phương pháp"><h2>Slide 9 · Tầng 1: dịch có ràng buộc thời lượng</h2>
+<div class="say">
+<p>Ở tầng một, cả đoạn được dịch trong <em>một lời gọi</em> để LLM nắm ngữ cảnh và dịch thuật ngữ nhất quán.</p>
+<p>Mỗi câu được kèm thời lượng gốc và giới hạn ký tự C. C bằng tốc độ đọc của giọng, nhân thời lượng câu, nhân hệ số 1,15.</p>
+<p>Điểm quan trọng: tốc độ đọc không phải con số cố định mà được <em>đo từ chính giọng tổng hợp</em> rồi cập nhật dần. Ví dụ thật trên slide: câu gốc 3,84 giây. Dịch tự do ra 103 ký tự, đọc mất 6,4 giây, dài gấp 1,67 lần. Có giới hạn 50 ký tự, LLM dịch “Vì thế, Jacquard đã tạo ra khung dệt lập trình được”, đọc 3,9 giây, chỉ cần tăng tốc 2%.</p>
+<p>Ý tưởng này gần với dịch đẳng cự, nhưng thực hiện bằng lời nhắc nên không cần huấn luyện.</p>
+</div>
+<details class="more" open><summary>Số 1,15 ở đâu ra?</summary><div>
+<p>Hệ số <b>ρ = 1,15</b> nghĩa là <b>cho phép bản dịch dài hơn khung gốc khoảng 15%</b>, tức nhắm tới R ≈ 1,15 (trong code: <code>_TARGET_R = 1.15</code>).</p>
+<p><b>Nói cách khác:</b> C đã gồm sẵn 15%. LLM nhận đúng con số “≤ 50 ký tự”, không phải 50 + 15%. 15% là cho bản dịch <b>đọc lâu hơn</b> câu gốc khoảng 15% theo thời lượng âm thanh.</p><p><b>Chỉ kèm số giây (V2)</b>: LLM nhận “câu này 3,84 giây” và tự đoán nên dịch dài bao nhiêu chữ. LLM không biết giọng đọc nhanh hay chậm nên đoán thường sai: ví dụ ra 76 ký tự, đọc 5,04 s (R = 1,31). Vì vậy cần giới hạn ký tự tính từ tốc độ đọc đo thật.</p><p><b>Lý do chọn 15%:</b> phần dư nhỏ dưới 30% được tầng 2 xử lý <b>rẻ</b> bằng atempo (không gọi LLM, không đọc lại). Nếu đặt ρ = 1,0 (bắt dịch vừa khít) thì LLM phải dịch quá gọn, dễ mất ý; nếu đặt quá cao thì nhiều câu vượt 1,3 và phải rút gọn, tốn lời gọi. 1,15 nằm giữa 1,0 và trần tăng tốc 1,3.</p>
+<p><b>Nói trung thực:</b> giá trị này chọn theo thiết kế, nhóm <b>chưa thử</b> các giá trị khác để so sánh. Nếu bị hỏi thì nói đây là tham số cấu hình, có thể khảo sát thêm.</p>
+<p><b>Đừng nhầm</b> với một số 1,15 khác: “tăng tốc cả đoạn tối đa ×1,15” (slide 9), là lưới an toàn khi cả đoạn 10 phút vẫn dài hơn khung. Hai số trùng giá trị nhưng là hai tham số khác nhau.</p>
+<p><b>Cập nhật tốc độ đọc:</b> ĉ ← 0,7·ĉ cũ + 0,3·ĉ mới, giữ 70% giá trị cũ để con số không nhảy lung tung giữa các lần đo.</p>
+</div></details>
+</section>
+
+<section id="s9" data-t="0:50" data-g="03 · Phương pháp"><h2>Slide 10 · Tầng 2: điều chỉnh tốc độ đọc thích ứng</h2>
+<div class="say">
+<p>Ở tầng hai, sau khi đọc xong, ta đo tỷ số R bằng thời lượng đọc chia thời lượng gốc. Có ba trường hợp.</p>
+<p>R không quá 1: câu vừa khung, giữ nguyên, phần thiếu là khoảng lặng.</p>
+<p>R từ 1 đến 1,3: tăng tốc trực tiếp trên file bằng atempo, giữ cao độ, <em>không gọi lại dịch vụ giọng nói</em>.</p>
+<p>R lớn hơn 1,3: gom các câu vượt ngưỡng của cả đoạn vào <em>một lời gọi rút gọn</em>, tối đa hai vòng, rồi đọc lại và tăng tốc.</p>
+<p>Bảng phía dưới là ba câu thật của bài 1, mỗi câu đi một nhánh. Câu “ba tuần” đọc ngắn hơn khung, giữ nguyên. Câu “tốn công” dài hơn 20%, tăng tốc 1,2 lần. Câu chào mở đầu dài gấp 1,77 lần, được rút gọn thành “Tôi là Carrie-Anne, chào mừng bạn”, đọc lại chỉ còn dư 18%, rồi tăng tốc. Cả ba đều không dài hơn khung: file đo thật dài 3,17 / 2,94 / 2,75 giây so với khung 3,46 / 2,96 / 2,78 giây.</p>
+</div>
+<details class="more" open><summary>Công thức f = min(max(R, 1), 1,3) và câu vẫn vượt khung thì sao?</summary><div>
+<p><span class="formula">f = min( max(R, 1), 1,3 )</span> &nbsp; f là <b>hệ số tăng tốc</b> áp cho câu. Đọc từ trong ra ngoài:</p>
+<ul>
+<li><b>max(R, 1)</b>: nếu R nhỏ hơn 1 (câu đã ngắn) thì lấy 1, tức <b>không làm chậm</b> câu lại.</li>
+<li><b>min(…, 1,3)</b>: không tăng tốc quá 1,3 lần (30%), vì nhanh hơn nữa giọng khó nghe.</li>
+</ul>
+<table><tr><th>R</th><th>f</th><th>Ý nghĩa</th></tr>
+<tr><td>0,9</td><td>1,0</td><td>giữ nguyên, thêm khoảng lặng</td></tr>
+<tr><td>1,2</td><td>1,2</td><td>tăng tốc 20%, vừa khít</td></tr>
+<tr><td>1,6 (sau 2 vòng rút gọn vẫn vậy)</td><td>1,3</td><td>tăng tối đa 30%, vẫn dư khoảng 23% → <b>cảnh báo</b></td></tr></table>
+<p><b>Đúng như bạn hiểu:</b> nếu sau 2 vòng rút gọn và tăng 30% mà câu vẫn dài hơn khung, câu đó <b>giữ mức ×1,3</b>, được ghi cảnh báo vào nhật ký, và khi xếp câu thì <b>câu sau bị đẩy lùi một chút</b>. Phần đẩy lùi chỉ lấn vào khoảng lặng phía sau; gặp khoảng lặng đủ dài thì các câu sau <b>trở về đúng mốc gốc</b> (slide 10). Nếu cả đoạn 10 phút vẫn dài hơn khung thì tăng tốc cả đoạn tối đa ×1,15; phần còn dư (rất hiếm, đo được ≤ 0,01 s) bị cắt.</p>
+<p><b>Câu ngắn hơn 2 giây:</b> không rút gọn, đi thẳng tới tăng tốc tối đa, phần dư bù bằng khoảng lặng sau nó.</p>
+</div></details>
+</section>
+
+<section id="s10" data-t="0:35" data-g="03 · Phương pháp"><h2>Slide 11 · Xếp câu theo mốc tuyệt đối và vận hành</h2>
+<div class="say">
+<p>Bước cuối là ghép. Thời điểm phát của mỗi câu bằng giá trị lớn hơn giữa mốc gốc và thời điểm câu trước kết thúc.</p>
+<p>o i là thời điểm bắt đầu phát câu lồng tiếng thứ i; b i là mốc gốc; o i trừ 1 cộng d i trừ 1 là lúc câu trước đọc xong. Nhìn hình: câu 1 lồng tiếng dài 3,5 giây, câu 2 dài 3,4 giây. Cách truyền thống chèn đúng khoảng lặng gốc trước mỗi câu: câu 2 phát lúc 4,0 giây, trễ 1 giây; câu 3 phát lúc 9,9 giây, trễ 1,9 giây, trễ cứ cộng dồn. Với mốc tuyệt đối, câu 2 phát lúc 3,5 giây, trễ 0,5; câu 3: max của 8,0 và 6,9 là 8,0, tức <em>quay về đúng mốc</em>.</p>
+<p>Về vận hành: các đoạn chạy theo dây chuyền nên người học nghe được đoạn đầu sớm; đoạn lỗi được thử lại ba lần rồi giữ tiếng gốc; và mỗi cặp bài giảng, ngôn ngữ chỉ lồng tiếng một lần, mọi học viên dùng chung.</p>
+</div>
+<details class="more"><summary>Ký hiệu trong công thức</summary><div>
+<p><span class="formula">o<sub>i</sub> = max( b<sub>i</sub> , o<sub>i−1</sub> + d<sub>i−1</sub> )</span></p>
+<p>o<sub>i</sub>: thời điểm bắt đầu phát câu i · b<sub>i</sub>: mốc bắt đầu của câu gốc · d<sub>i−1</sub>: thời lượng thật của câu trước sau khi tăng tốc. Nếu câu trước kết thúc trước mốc gốc thì phát đúng mốc gốc; nếu chưa xong thì phát ngay sau nó.</p>
+</div></details>
+</section>
+
+<!-- ================= 04 ================= -->
+<section id="s11" data-t="0:30" data-g="04 · Thực nghiệm"><h2>Slide 12 · Thiết lập thực nghiệm</h2>
+<div class="say">
+<p>Nhóm thực nghiệm trên bốn bài giảng công nghệ thông tin tiếng Anh, ba bài Crash Course Computer Science và 15 phút đầu bài Stanford CS229, tổng 50 phút, 780 câu, dịch sang tiếng Việt.</p>
+<p>So sánh bốn phương án, mỗi phương án thêm một thành phần: V1 dịch không ràng buộc; V2 kèm số giây của câu gốc vào lời nhắc; V3 thêm giới hạn ký tự và tăng tốc; V4 là phương án đề xuất đầy đủ, thêm rút gọn theo lô.</p>
+</div>
+<details class="more"><summary>Vì sao so sánh kiểu V1→V4?</summary><div><p>Đây là thực nghiệm <b>tách thành phần</b> (ablation): mỗi lần chỉ thêm một bước, nên chênh lệch giữa hai phương án liền kề cho biết riêng bước đó đóng góp bao nhiêu. V3 và V4 dùng chung bản dịch, chỉ khác bước rút gọn.</p></div></details>
+</section>
+
+<section id="s13" data-t="0:40" data-g="04 · Thực nghiệm"><h2>Slide 13 · Kiểm chứng phần khớp thời lượng trên 780 câu thật</h2>
+<div class="say">
+<p>Nhóm kiểm chứng ba khâu trên toàn bộ 780 câu thật của phương án đề xuất.</p>
+<p>Một, xếp câu: <em>49%</em> câu phát đúng mốc gốc, <em>89%</em> lệch không quá 1 giây, chỉ 4,9% lệch quá 2 giây. Câu lệch là câu ngay sau một câu tràn; trễ không cộng dồn.</p>
+<p>Hai, điều chỉnh tốc độ: ở lần đọc đầu 176 câu vừa khung, 229 câu chỉ cần tăng tốc, 375 câu dài quá 30%. Trong 375 câu đó, 165 câu đủ dài được rút gọn, 210 câu ngắn dưới 2 giây chỉ được tăng tốc tối đa. Cuối cùng còn 237 câu dài hơn khung: <em>206 câu ngắn</em> và 31 câu đã rút gọn 2 vòng.</p>
+<p>Vì sao câu dưới 2 giây vẫn tràn? Ví dụ câu “needed to be run.” chỉ dài 1,02 giây, bản dịch “Rất bất tiện.” đọc mất 1,47 giây dù đã tăng tốc 30%. Câu quá ngắn thì rút gọn cũng không vừa, nên phần dư lấn sang khoảng lặng phía sau.</p>
+<p>Ba, ghép: 780 câu thành 7 đoạn rồi thành 4 file; cả 4 file dài đúng bằng video, chênh không quá <em>0,1 giây</em>.</p>
+</div>
+<details class="more" open><summary>Giải thích</summary><div>
+<p><b>Cách đo:</b> tập lệnh ghép lại các file câu thật bằng đúng hàm xếp câu của pipeline, rồi so thời điểm phát từng câu với mốc gốc từ Whisper.</p>
+<p><b>“Đúng mốc” = lệch ≤ 0,05 giây</b> (sai số làm tròn). Các câu còn lại bị đẩy lùi vì câu trước còn tràn; gặp khoảng lặng thì về lại đúng mốc.</p>
+<p><b>Câu &lt; 2 s vẫn tràn thế nào?</b> “needed to be run.” dài 1,02 s, dịch “Rất bất tiện.” đọc 1,47 s dù đã tăng tốc 30%. Không rút gọn được nữa, nên phần dư lấn vào khoảng lặng sau.</p><p><b>Tăng tốc cả đoạn</b>: sau khi xếp hết câu, nếu đoạn 10 phút vẫn dài hơn video (vì các câu tràn đẩy dồn về cuối) thì tăng tốc cả đoạn tối đa ×1,15. Thực tế chỉ cần ×1,002, gần như không dùng.</p><p>Số câu theo mức lệch là <b>từng khoảng riêng</b>, không cộng dồn: 385 + 227 + 84 + 46 + 38 = 780.</p>
+<p>Dual Player trên trình duyệt chưa đo tự động: xem <code>KE_HOACH_DO_DONG_BO_DUAL_PLAYER.md</code>.</p>
+</div></details>
+</section>
+
+<section id="s14" data-t="0:45" data-g="04 · Kết quả"><h2>Slide 14 · Kết quả: độ khớp thời lượng từng câu</h2>
+<div class="say">
+<p>Độ lệch thời lượng trung bình mỗi câu giảm dần qua từng bước: dịch không ràng buộc là <em>1,89 giây</em>; thêm ngân sách thời lượng còn 1,25; thêm giới hạn ký tự và tăng tốc còn 0,29; phương án đầy đủ còn <em>0,19 giây</em>.</p>
+<p>Tỷ lệ câu dài hơn khung gốc giảm từ 96,9% xuống 30,4%. Chạy lại phương án đề xuất lần hai cho 0,194 giây, khá ổn định.</p>
+</div>
+<details class="more" open><summary>Chú thích bảng</summary><div><p><b>V1</b> dịch tự do · <b>V2</b> + số giây câu gốc · <b>V3</b> + giới hạn ký tự và tăng tốc · <b>V4</b> + rút gọn theo lô. <b>Δ̄</b>: lệch thời lượng trung bình mỗi câu. <b>Tràn</b>: % câu vẫn dài hơn khung sau xử lý. <b>R&gt;1,3</b>: % câu sau xử lý vẫn dài hơn khung quá 30% (V1 không xử lý nên bằng tỷ lệ lúc đọc đầu; V3, V4 lúc đọc đầu đều là 48,1%). <b>LLM</b>: số lời gọi dịch + rút gọn. <b>TTS</b>: số lần đọc giọng.</p><p>−34%: đóng góp của ngân sách thời lượng · −77%: giới hạn ký tự + atempo (bước hiệu quả nhất) · −36%: rút gọn theo lô.</p></div></details>
+</section>
+
+<section id="s15" data-t="0:40" data-g="04 · Kết quả"><h2>Slide 15 · Kết quả: độ trễ trên toàn bài</h2>
+<div class="say">
+<p>Quan trọng hơn là độ trễ trên toàn bài. Nếu không điều chỉnh tốc độ, độ trễ trung bình gần <em>15 giây</em>, có câu trễ 58 giây, 93% số câu lệch quá 1 giây.</p>
+<p>Với phương án đề xuất, độ trễ trung bình chỉ <em>0,40 giây</em>, chỉ 10,8% câu lệch quá 1 giây. Điều này cho thấy xếp theo mốc tuyệt đối là cần nhưng chưa đủ, phải kết hợp với giới hạn độ dài, tăng tốc và rút gọn.</p>
+</div>
+</section>
+
+<section id="s16" data-t="0:30" data-g="04 · Kết quả"><h2>Slide 16 · Kết quả: vận hành trên hệ thống thật</h2>
+<div class="say">
+<p>Trên hệ thống thật, bốn tác vụ đều hoàn tất, không lỗi, không thử lại. Mỗi phút video xử lý trong khoảng <em>16 giây</em>, nhanh hơn thời gian thực khoảng 3,7 lần, nghĩa là 60 giây chia 16,2 giây: xử lý xong nhanh gấp 3,7 lần thời gian xem video, trên máy chủ chỉ 2 vCPU. Người học nghe được đoạn đầu sau khoảng <em>3 phút</em>.</p>
+</div>
+</section>
+
+<section id="s17" data-t="0:30" data-g="04 · Kết quả"><h2>Slide 17 · Kết quả: độ bảo toàn ý khi rút gọn</h2>
+<div class="say">
+<p>Rút gọn có làm mất ý không? Trong 50 câu được chấm, <em>66% giữ đủ ý</em>, 30% mất ý phụ và 4%, tức 2 câu, mất ý chính. Điểm trung bình 1,62 trên 2. Ví dụ điểm 2: “Đến cuối 1940 - 1950…” chỉ bỏ chữ “Đến”. Điểm 1: “Việc theo dõi này rất rối cho lập trình viên” mất “cho lập trình viên”. Điểm 0: “Bộ nhớ đủ lớn” bị cụt, mất ý lưu chương trình. Nhóm cũng nói rõ: hai người chấm ban đầu chỉ trùng 52% vì hiểu “ý phụ” khác nhau, nên đã thống nhất quy tắc rồi mới cho điểm cuối.</p>
+</div>
+</section>
+
+<!-- ================= 05-06 ================= -->
+<section id="s18" data-t="0:35" data-g="05–06 · Hạn chế, kết luận"><h2>Slide 18 · Hạn chế và hướng phát triển</h2>
+<div class="say">
+<p>Xin nói thẳng các hạn chế. Nhóm chưa đánh giá cảm nhận người nghe, ngưỡng 30% chọn theo kinh nghiệm. Dữ liệu còn nhỏ, bốn bài, mỗi phương án chạy một lần. Chưa đo chất lượng bản dịch. Bài giảng trên lớp vẫn là trường hợp khó nhất.</p>
+<p>Hướng tiếp theo là khảo sát MOS với người nghe, thêm bước kiểm tra ngữ nghĩa tự động sau rút gọn, gộp các câu rất ngắn với câu kề trước khi dịch, nhân bản giọng giảng viên và mở rộng sang lĩnh vực khác.</p>
+</div>
+</section>
+
+<section id="s19" data-t="0:30" data-g="05–06 · Hạn chế, kết luận"><h2>Slide 19 · Kết luận</h2>
+<div class="say">
+<p>Tóm lại, chỉ bằng điều phối hợp lý các dịch vụ AI có sẵn ở tầng lời nhắc và tầng hậu xử lý, không huấn luyện mô hình, nhóm đưa độ lệch mỗi câu từ 1,89 xuống <em>0,19 giây</em>, độ trễ trung bình toàn bài <em>0,40 giây</em>, và xử lý khoảng <em>16 giây cho mỗi phút video</em> trên hệ thống thật.</p>
+</div>
+</section>
+
+<section id="s20" data-t="0:10" data-g="05–06 · Hạn chế, kết luận"><h2>Slide 20 · Cảm ơn</h2>
+<div class="say"><p>Nhóm em xin chân thành cảm ơn quý thầy cô đã lắng nghe, và rất mong nhận được câu hỏi và góp ý.</p></div>
+</section>
+
+<!-- ================= HỎI ĐÁP ================= -->
+<section id="qa" data-g="Hỏi đáp"><h2>Hỏi đáp dự kiến</h2>
+<div class="qa">
+<details><summary>Sao không huấn luyện lại mô hình dịch cho khớp độ dài?</summary><p>Hệ thống thật chỉ gọi LLM qua API nên không sửa được mô hình. Nhóm không so sánh số liệu trực tiếp với các công trình có huấn luyện vì khác điều kiện (dữ liệu, ngôn ngữ); chỉ khẳng định phương pháp dùng được khi mọi thành phần là dịch vụ đóng.</p></details>
+<details><summary>Vì sao ngưỡng tăng tốc 30%? Vì sao hệ số 1,15?</summary><p>30%: chọn theo kinh nghiệm, nhanh hơn thì giọng khó nghe; chưa kiểm chứng bằng người nghe nên đưa MOS vào hướng phát triển. 1,15: cho bản dịch dư khoảng 15% để atempo xử lý rẻ, nằm giữa 1,0 và trần 1,3; là tham số thiết kế, chưa khảo sát giá trị khác.</p></details>
+<details><summary>Đã đánh giá độ tự nhiên khi nghe chưa?</summary><p>Chưa. Kết luận chỉ về độ khớp thời lượng và độ giữ ý. atempo là kéo giãn tín hiệu nên có thể ảnh hưởng độ tự nhiên; đã nêu trong bài.</p></details>
+<details><summary>4 bài, mỗi phương án 1 lần chạy, có đủ tin cậy?</summary><p>Chưa đủ để kết luận tổng quát, đã nêu là hạn chế. Riêng phương án đề xuất chạy hai lần cho 0,19 và 0,194 giây, khá ổn định nhưng chưa phải kiểm định thống kê.</p></details>
+<details><summary>Rút gọn bằng LLM có làm sai nghĩa không?</summary><p>Có thể, và pipeline chưa có kiểm tra ngữ nghĩa tự động. Chấm 50 câu: 66% đủ ý, 30% mất ý phụ, 4% (2 câu) mất ý chính, hai câu đó bị cụt. Lỗi hay gặp: mất thuật ngữ, mất đối tượng của hành động.</p></details>
+<details><summary>Vì sao 780 câu mà chỉ 20 lời gọi LLM?</summary><p>Dịch theo đoạn chứ không theo câu: 4 bài chia riêng thành 7 đoạn → 7 lời gọi dịch. Rút gọn gom theo lô, mỗi đoạn tối đa 2 vòng → 13 lời gọi. Tổng 20.</p></details>
+<details><summary>Vì sao chia đoạn 10 phút?</summary><p>Để người học nghe được đoạn đầu sớm (khoảng 3 phút), lỗi chỉ ảnh hưởng một đoạn, và xử lý theo dây chuyền. 10 phút là tham số cấu hình, bài chưa khảo sát giá trị khác.</p></details>
+<details><summary>Khác gì dịch vụ lồng tiếng thương mại?</summary><p>Dịch vụ thương mại tách khỏi LMS, tính phí theo phút, không công bố thuật toán. Bài này tích hợp trong LMS, mô tả công khai cách điều phối, có số liệu về số lời gọi và thời gian xử lý.</p></details>
+<details><summary>Áp dụng cho ngôn ngữ khác được không?</summary><p>Pipeline không phụ thuộc cặp ngôn ngữ vì tốc độ đọc đo từ giọng tổng hợp. Nhưng bài mới thử Anh → Việt trên 4 bài giảng CNTT tiếng Anh.</p></details>
+<details><summary>Có kiểm thử phần đồng bộ không?</summary><p>Phần ghép phía máy chủ có kiểm thử tự động và kiểm chứng trên audio thật (tổng độ dài chênh ≤ 0,1 s). Phần phát đồng bộ trên trình duyệt hiện kiểm tra thủ công, đã có kế hoạch đo tự động.</p></details>
+</div>
+</section>
+</main>
+<script>
+const secs=[...document.querySelectorAll('main section')];let g='',h='';
+secs.forEach(s=>{const gr=s.dataset.g;if(gr!==g){h+='<h4>'+gr+'</h4>';g=gr}h+='<a href="#'+s.id+'">'+s.querySelector('h2').textContent.replace(/^Slide \d+ · /,'')+(s.dataset.t?' <span style="opacity:.6">('+s.dataset.t+')</span>':'')+'</a>'});
+document.getElementById('nav').innerHTML=h;
+let tot=0;secs.forEach(s=>{if(s.dataset.t){const[m,x]=s.dataset.t.split(':');tot+=+m*60+ +x}});
+document.getElementById('tot').textContent='Tổng thời gian dự kiến: '+Math.floor(tot/60)+' phút '+String(tot%60).padStart(2,'0')+' giây';
+const bA=document.getElementById('bAll'),bR=document.getElementById('bRead');
+bA.onclick=()=>{document.body.classList.remove('read');bA.classList.add('on');bR.classList.remove('on')};
+bR.onclick=()=>{document.body.classList.add('read');bR.classList.add('on');bA.classList.remove('on')};
+const links=[...document.querySelectorAll('aside a')];
+addEventListener('scroll',()=>{let cur=secs[0].id;secs.forEach(s=>{if(s.getBoundingClientRect().top<120)cur=s.id});links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur))});
+</script>
+</body>
+</html>
