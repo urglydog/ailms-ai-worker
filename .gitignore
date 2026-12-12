@@ -129,3 +129,6 @@ ipython_config.py
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Kết quả test AI: chứa lời giảng và câu trả lời gốc, repo công khai nên không đẩy lên
+evals/ket_qua/
