@@ -45,7 +45,7 @@ def test_leak_check():
 
 def test_read_lessons_keeps_quotes(tmp_path):
     f = tmp_path / "bai.tsv"
-    f.write_text('khoa\tbai\tten\tngon_ngu\tseq\tbat_dau\tket_thuc\tloi\n1\t2\tBài\ten\t0\t0.0\t1.5\tHe said "hi\\nthere\n', encoding="utf-8")
+    f.write_text('ma_khoa_hoc\tma_bai_hoc\tten_bai_hoc\tngon_ngu_loi_giang\tso_thu_tu_cau\tbat_dau_giay\tket_thuc_giay\tloi_giang\n1\t2\tBài\ten\t0\t0.0\t1.5\tHe said "hi\\nthere\n', encoding="utf-8")
     assert chay.doc_bai(f)[2]["cau"][0].text == 'He said "hi there'
 
 

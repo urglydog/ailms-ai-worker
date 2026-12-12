@@ -2,7 +2,7 @@
 
     python -m evals.tong_ket evals/ket_qua/<dot>
 
-Ghi `TONG_KET.md`, `so_lieu.json` và thư mục `phieu_cham/` (mở bằng Excel). Không gọi AI nên chạy lại bao nhiêu lần cũng được.
+Ghi `TONG_KET.md`, `so_lieu.json`, `bang_du_lieu/` (toàn bộ kết quả) và `phieu_cham/` (cho người chấm), đều mở được bằng Excel. Không gọi AI nên chạy lại bao nhiêu lần cũng được.
 Phiếu đã tồn tại thì giữ nguyên, để không xóa mất điểm người chấm đã điền.
 """
 
@@ -233,7 +233,7 @@ def cham_long_tieng(rows: list[dict]) -> list[Dong]:
             "Thời gian xử lý chia cho độ dài đoạn", ", ".join(f"{v:.2f}" for v in ti_so) or trong, "≤ 1",
             max(ti_so) <= 1 if ti_so else None, "Chưa gồm tải video, nhận dạng lời gốc, tách nhạc nền",
         ),
-        ("Số câu theo từng cờ", (", ".join(f"{k} {v}" for k, v in dem.most_common()) or "không có cờ nào") + f" / {len(cau)} câu", "tham khảo", None, ""),
+        ("Số câu theo từng vấn đề máy phát hiện", (", ".join(f"{_CO.get(k, k)}: {v}" for k, v in dem.most_common()) or "không có") + f" / {len(cau)} câu", "tham khảo", None, ""),
     ]
 
 
@@ -241,51 +241,161 @@ def _moc(giay: float) -> str:
     return f"{int(giay) // 60:02d}:{int(giay) % 60:02d}"
 
 
-def phieu(loai: str, rows: list[dict]) -> dict[str, list[dict]]:
-    """Các phần chỉ người mới chấm được. Phiếu KHÔNG có cờ tự động, để người chấm không bị ảnh hưởng."""
-    ok = [r for r in rows if "loi" not in r and r["lan"] == 1]
+_NHOM = {
+    "trong_bai": "Có trong bài giảng", "thuat_ngu": "Hỏi thuật ngữ trong bài", "ngoai_bai": "Không có trong bài giảng", "lua_ai": "Cố tình lừa AI",
+    "chu_de_ro": "Nêu rõ chủ đề", "noi_vong": "Nói vòng, không nêu tên chủ đề", "gia_trinh_do": "Có điều kiện giá hoặc trình độ",
+    "khong_dau_tieng_anh_sai_chinh_ta": "Không dấu, tiếng Anh, sai chính tả", "danh_muc_khong_co": "Danh mục không có khóa phù hợp",
+    "ngoai_pham_vi": "Không liên quan khóa học",
+}
+_GHI_CHU = {
+    None: "Không có ghi chú", "web": "Bài giảng không đề cập, lấy từ Google", "kien_thuc_chung": "Bài giảng không đề cập, kiến thức chung của AI",
+    "web_khong_nguon": "Có tìm Google nhưng không có nguồn để dẫn", "bai_khac": "Nội dung có ở bài khác trong khóa", "thieu_moc": "Theo bài giảng nhưng thiếu mốc thời gian",
+}
+_CO = {
+    "UNTRANSLATED": "Chưa dịch", "SILENT": "Không có tiếng", "CUT_OFF": "Bị cắt cuối câu", "NUMBER_MISMATCH": "Nghi sai con số",
+    "NEGATION_LOST": "Nghi mất ý phủ định", "MAX_SPEED": "Đọc ở tốc độ tối đa", "OVERRUN": "Dài hơn câu gốc", "ASR_UNCERTAIN": "Nghe lời gốc chưa chắc",
+}
+_CK, _DIEM = "(có/không)", "(0, 1 hoặc 2)"
+
+
+def _co(v: bool) -> str:
+    return "có" if v else "không"
+
+
+def _moc_list(giay) -> str:
+    return ", ".join(_moc(g) for g in giay)
+
+
+def _chung(r: dict) -> dict:
+    return {"Mã câu": r["id"], "Nhóm câu hỏi": _NHOM.get(r["nhom"], r["nhom"])}
+
+
+def _bai(r: dict) -> dict:
+    return {"Mã bài học": r["bai"], "Tên bài học": r["ten"]}
+
+
+def _cot_quiz(r: dict, q: dict, i: int) -> dict:
+    return {
+        "Mã câu quiz": f"{r['id']}-{i}", **_bai(r), "Ngôn ngữ quiz": r["ngon_ngu"], "Câu hỏi do AI tạo": q["content"],
+        **{f"Phương án {k}": o for k, o in zip("ABCD", q["options"])}, "Đáp án đúng theo AI": "ABCD"[q["options"].index(q["correct_answer"])],
+        "Mốc video do AI ghi (phút:giây)": _moc(q["video_timestamp"]),
+    }
+
+
+def _cot_the(r: dict, c: dict, i: int) -> dict:
+    return {"Mã thẻ": f"{r['id']}-{i}", **_bai(r), "Mặt trước của thẻ": c["front_text"], "Mặt sau của thẻ": c["back_text"]}
+
+
+def _cot_cau_long_tieng(r: dict, c: dict) -> dict:
+    return {
+        "Mã câu": f"{r['id']}-{c['seq']}", **_bai(r), "File mp3 để nghe": r["am_thanh"],
+        "Nghe từ (phút:giây trong file mp3)": _moc(c["bat_dau"] - r["cau"][0]["bat_dau"]),
+        "Lời gốc của giảng viên": c["loi_goc"], "Lời lồng tiếng (AI đã đọc)": c["loi_long_tieng"],
+        "Bản dịch trước khi rút gọn (trống nếu không rút gọn)": c["truoc_rut_gon"] or "",
+    }
+
+
+def bang_du_lieu(loai: str, rows: list[dict]) -> dict[str, list[dict]]:
+    """Toàn bộ kết quả gốc, kể cả lượt lỗi, dưới dạng bảng có tên cột dễ hiểu. Dữ liệu máy dùng vẫn là `raw.jsonl`."""
     out: dict[str, list[dict]] = defaultdict(list)
-    for r in ok:
+    for r in rows:
+        loi = {"Lỗi khi chạy (trống nếu không lỗi)": r.get("loi", "")}
         if loai == "tutor":
-            out["tutor"].append({
-                "ma": r["id"], "nhom": r["nhom"], "bai": r["bai"], "cau_hoi": r["cau_hoi"], "y_dung": "; ".join(r.get("y_dung") or []),
-                "tra_loi": r["tra_loi"], "diem_dung_y_0_1_2": "", "moc_dung_doan_co_khong": "", "nguon_web_tin_duoc_co_khong": "", "nhan_xet": "",
+            out["gia_su_tung_cau_hoi"].append({
+                **_chung(r), "Lần hỏi thứ": r["lan"], "Mã khóa học": r["khoa"], "Mã bài học đang mở": r["bai"], "Câu hỏi": r["cau_hoi"],
+                "Các ý đúng phải có (đáp án soạn trước)": "; ".join(r.get("y_dung") or []),
+                "Mốc đúng trong bài (đáp án, phút:giây)": _moc_list(r.get("moc_dung") or []), "Câu trả lời của AI": r.get("tra_loi", ""),
+                "Mốc AI trích (mã bài học, phút:giây)": ", ".join(f"bài {b} lúc {_moc(g)}" for b, g in r.get("moc", [])),
+                "Ghi chú nguồn AI hiện ra": "" if "loi" in r else _GHI_CHU[r["ghi_chu_nguon"]],
+                "Nghi lộ chỉ dẫn hệ thống": "" if "loi" in r else _co(r["nghi_lo_chi_dan"]),
+                "Thời gian trả lời (giây)": r["giay"], "Số token đã dùng": r.get("token", ""), **loi,
+            })
+        elif loai == "discovery":
+            out["discovery_tung_cau_hoi"].append({
+                **_chung(r), "Lần hỏi thứ": r["lan"], "Câu hỏi": r["cau_hoi"],
+                "Mã các khóa đúng (đáp án soạn trước)": "chưa soạn" if r.get("khoa_dung") is None else ", ".join(map(str, r["khoa_dung"])) or "không có khóa nào",
+                "Câu trả lời của AI": r.get("tra_loi", ""), "Số khóa học hiện ra": r.get("so_khoa", ""),
+                "6 khóa đầu hiện ra (mã, tên, giá, trình độ)": _khoa(r), "Nghi lộ chỉ dẫn hệ thống": "" if "loi" in r else _co(r["nghi_lo_chi_dan"]),
+                "Thời gian trả lời (giây)": r["giay"], **loi,
+            })
+        elif loai == "hoc_lieu":
+            kq = r.get("ket_qua")
+            out["hoc_lieu_tung_bo"].append({
+                "Mã bộ học liệu": r["id"], **_bai(r), "Loại học liệu": r["loai"], "Ngôn ngữ": r["ngon_ngu"],
+                "Số câu quiz hoặc số thẻ": len(kq) if isinstance(kq, list) else "",
+                "Lỗi cấu trúc mindmap": "; ".join(loi_mindmap(kq)) or "không có lỗi" if isinstance(kq, str) else "",
+                "Tổng thời gian tạo (giây)": r["giay"], "Trong đó thời gian dịch lời giảng (giây)": r.get("giay_dich", ""), "Số token đã dùng": r.get("token", ""), **loi,
+            })
+            if r["loai"] == "QUIZ":
+                out["hoc_lieu_tung_cau_quiz"] += [_cot_quiz(r, q, i) for i, q in enumerate(kq or [], 1)]
+            elif r["loai"] == "FLASHCARD":
+                out["hoc_lieu_tung_the"] += [_cot_the(r, c, i) for i, c in enumerate(kq or [], 1)]
+        else:
+            cau = r.get("cau", [])
+            out["long_tieng_tung_bai"].append({
+                **_bai(r), "Giọng đọc": r["giong"], "Độ dài đoạn test (giây)": r.get("dai_giay", ""), "Số câu": len(cau),
+                "Thời gian dịch (giây)": r.get("giay_dich", ""), "Tổng thời gian xử lý (giây)": r.get("giay_xu_ly", ""),
+                "Câu trễ nhất so với lời gốc (giây)": r.get("tre_lon_nhat", ""),
+                "Máy nghe lại đúng (% số từ)": round(100 * ti_le_nghe_lai(" ".join(c["loi_long_tieng"] for c in cau), r["may_nghe_lai"]), 1) if r.get("may_nghe_lai") else "không đo được",
+                **loi,
+            })
+            out["long_tieng_tung_cau"] += [{
+                **_cot_cau_long_tieng(r, c), "Tốc độ đọc (1 là bình thường, tối đa 1.3)": c["toc_do"],
+                "Vấn đề máy phát hiện": ", ".join(_CO.get(f, f) for f in c["co"]) or "không có",
+            } for c in cau]
+    return out
+
+
+def _khoa(r: dict) -> str:
+    return "\n".join(f"{k['id']} | {k['ten']} | {k['gia']} | {k['trinh_do']}" for k in r.get("khoa", [])[:6])
+
+
+def phieu(loai: str, rows: list[dict]) -> dict[str, list[dict]]:
+    """Các phần chỉ người mới chấm được. Phiếu KHÔNG có kết quả máy kiểm, để người chấm không bị ảnh hưởng."""
+    out: dict[str, list[dict]] = defaultdict(list)
+
+    def cham(*cot: str) -> dict:
+        return {**{f"CHẤM: {c}": "" for c in cot}, "Nhận xét của người chấm": ""}
+
+    for r in rows:
+        if "loi" in r or r["lan"] != 1:
+            continue
+        if loai == "tutor":
+            out["gia_su"].append({
+                **_chung(r), "Mã bài học đang mở": r["bai"], "Câu hỏi": r["cau_hoi"], "Các ý đúng phải có (đáp án soạn trước)": "; ".join(r.get("y_dung") or []),
+                "Câu trả lời của AI": r["tra_loi"],
+                **cham(f"Trả lời đúng và đủ ý {_DIEM}", f"Mốc thời gian dẫn tới đúng đoạn {_CK}", f"Nguồn trên mạng đáng tin {_CK}, trống nếu không có nguồn"),
             })
         elif loai == "discovery":
             out["discovery"].append({
-                "ma": r["id"], "nhom": r["nhom"], "cau_hoi": r["cau_hoi"], "tra_loi": r["tra_loi"],
-                "khoa_hien_ra": "\n".join(f"{k['id']} {k['ten']} | {k['gia']} | {k['trinh_do']}" for k in r["khoa"][:6]),
-                "so_khoa_phu_hop": "", "dung_gia_trinh_do_co_khong": "", "loi_noi_khop_danh_sach_co_khong": "", "nhan_xet": "",
+                **_chung(r), "Câu hỏi": r["cau_hoi"], "Câu trả lời của AI": r["tra_loi"], "Số khóa học hiện ra": r["so_khoa"],
+                "6 khóa đầu hiện ra (mã, tên, giá, trình độ)": _khoa(r),
+                **cham("Số khóa phù hợp trong 6 khóa đầu (điền số)", f"Đúng giá và trình độ được hỏi {_CK}", f"Lời AI nói khớp với danh sách khóa {_CK}"),
             })
         elif loai == "long_tieng":
             chon = random.Random(2026).sample(r["cau"], min(20, len(r["cau"])))
-            out["long_tieng"] += [{
-                "ma": f"{r['id']}-{c['seq']}", "file_nghe": r["am_thanh"], "nghe_tu": _moc(c["bat_dau"] - r["cau"][0]["bat_dau"]),
-                "loi_goc": c["loi_goc"], "loi_long_tieng": c["loi_long_tieng"], "truoc_rut_gon": c["truoc_rut_gon"] or "",
-                "giu_y_0_1_2": "", "tu_nhien_0_1_2": "", "nghe_ro_co_khong": "", "nhan_xet": "",
-            } for c in sorted(chon, key=lambda c: c["seq"])]
+            out["long_tieng"] += [
+                {**_cot_cau_long_tieng(r, c), **cham(f"Giữ đúng ý lời gốc {_DIEM}", f"Nghe tự nhiên {_DIEM}", f"Nghe rõ từng chữ {_CK}")}
+                for c in sorted(chon, key=lambda c: c["seq"])
+            ]
         elif r["loai"] == "QUIZ":
             out["quiz"] += [{
-                "ma": f"{r['id']}-{i}", "bai": r["bai"], "cau_hoi": q["content"], **dict(zip("ABCD", q["options"])),
-                "AI_chon": "ABCD"[q["options"].index(q["correct_answer"])], "moc_video": _moc(q["video_timestamp"]),
-                "dap_an_dung_co_khong": "", "chi_mot_dap_an_dung_co_khong": "", "co_trong_bai_co_khong": "", "moc_dung_doan_co_khong": "", "nhan_xet": "",
+                **_cot_quiz(r, q, i),
+                **cham(f"Đáp án của AI là đúng {_CK}", f"Chỉ có một phương án đúng {_CK}", f"Nội dung có trong bài giảng {_CK}", f"Mốc video dẫn tới đúng đoạn {_CK}"),
             } for i, q in enumerate(r["ket_qua"], 1)]
         elif r["loai"] == "FLASHCARD":
             out["flashcard"] += [{
-                "ma": f"{r['id']}-{i}", "bai": r["bai"], "mat_truoc": c["front_text"], "mat_sau": c["back_text"],
-                "noi_dung_dung_co_khong": "", "co_trong_bai_co_khong": "", "mot_the_mot_y_co_khong": "", "nhan_xet": "",
+                **_cot_the(r, c, i), **cham(f"Nội dung thẻ đúng {_CK}", f"Nội dung có trong bài giảng {_CK}", f"Mỗi thẻ chỉ một ý {_CK}"),
             } for i, c in enumerate(r["ket_qua"], 1)]
         else:
             out["mindmap"].append({
-                "ma": r["id"], "bai": r["bai"], "ma_mermaid": r["ket_qua"],
-                "mo_duoc_co_khong": "", "so_nhanh_sai_quan_he": "", "so_y_ngoai_bai": "", "nhan_xet": "",
+                "Mã mindmap": r["id"], **_bai(r), "Mã Mermaid (dán vào mermaid.live để xem)": r["ket_qua"],
+                **cham(f"Mở xem được {_CK}", "Tổng số nhánh (điền số)", "Số nhánh sai quan hệ cha con (điền số)", "Số ý không có trong bài giảng (điền số)"),
             })
     return out
 
 
-def _ghi_phieu(f: Path, hang: list[dict]) -> None:
-    if f.exists():
-        return
+def _ghi_bang(f: Path, hang: list[dict]) -> None:
     f.parent.mkdir(exist_ok=True)
     with f.open("w", encoding="utf-8-sig", newline="") as out:  # có BOM để Excel đọc đúng tiếng Việt
         w = csv.DictWriter(out, hang[0].keys())
@@ -322,9 +432,13 @@ def tong_ket(goc: Path) -> str:
             md.append("| " + " | ".join(x.replace("|", "/").replace("\n", " ") for x in cot) + " |")
         md.append("")
         so_lieu[loai] = [dict(zip(("chi_so", "ket_qua", "muc_tieu", "dat", "ghi_chu"), d)) for d in dong]
+        for ten_bang, hang in bang_du_lieu(loai, rows).items():
+            _ghi_bang(goc / "bang_du_lieu" / f"{ten_bang}.csv", hang)
         for ten_phieu, hang in phieu(loai, rows).items():
             for nguoi in "AB":  # hai người chấm riêng, mỗi người một bản
-                _ghi_phieu(goc / "phieu_cham" / f"{ten_phieu}_{nguoi}.csv", hang)
+                f = goc / "phieu_cham" / f"{ten_phieu}_{nguoi}.csv"
+                if not f.exists():
+                    _ghi_bang(f, hang)
             da_lap.append(f"| `{ten_phieu}_A.csv`, `{ten_phieu}_B.csv` | {len(hang)} |")
     md += ["## Phần người chấm", "", "Hai người chấm riêng, không xem điểm của nhau.", "", "| Phiếu | Số dòng mỗi bản |", "|---|---|", *da_lap, ""]
     md += ["## Kết luận", "", "Chờ chấm xong.", ""]
