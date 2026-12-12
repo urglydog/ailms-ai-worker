@@ -138,3 +138,19 @@ def test_parse_response_exposes_thinking_tokens():
 def test_estimate_tokens_is_about_four_chars_per_token():
     assert usage.estimate_tokens("a" * 400) == 100
     assert usage.estimate_tokens("") == 1
+
+
+def test_search_queries_are_counted_once_each():
+    """Google tính tiền theo từng truy vấn tìm kiếm khác nhau (Gemini 3 trở lên)."""
+    from unittest.mock import patch
+
+    from app.providers import gemini
+
+    body = {
+        "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1},
+        "candidates": [{"groundingMetadata": {"webSearchQueries": ["a", "a", "b", ""]}}],
+    }
+    with patch.object(gemini.usage_mod, "report_gemini") as report:
+        gemini._report_text_usage(body, "m")
+        gemini._report_text_usage({"usageMetadata": {}, "candidates": []}, "m")
+    assert [c.kwargs["search_queries"] for c in report.call_args_list] == [2, 0]

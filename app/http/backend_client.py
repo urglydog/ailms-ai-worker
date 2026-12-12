@@ -49,6 +49,7 @@ class SourceSegment:
     start_sec: Decimal
     end_sec: Decimal
     text: str
+    quality_flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,8 @@ class JobContext:
     #: có ai bấm lồng tiếng) — bỏ qua hẳn `translation.translate_batch` (BR-DUB-02), TTS thẳng.
     target_transcript_available: bool = False
     target_segments: list[SourceSegment] = field(default_factory=list)
+    #: Tên khóa học + bài học, giúp AI dịch hiểu đúng lĩnh vực (rỗng nếu BE bản cũ chưa gửi).
+    topic: str = ""
 
 
 def segment_to_json(
@@ -77,6 +80,8 @@ def segment_to_json(
     *,
     speech_rate: Decimal | None = None,
     was_summarized: bool | None = None,
+    quality_flags: list[str] | None = None,
+    original_text: str | None = None,
 ) -> dict:
     """Chuẩn hoá 1 câu thoại thành JSON khớp `InternalDubbingDto.SegmentDto`."""
     return {
@@ -86,6 +91,9 @@ def segment_to_json(
         "text": text,
         "speechRate": str(speech_rate) if speech_rate is not None else None,
         "wasSummarized": was_summarized,
+        "qualityFlags": ",".join(quality_flags) if quality_flags else None,
+        # Bản dịch đầy đủ trước khi bị rút gọn cho vừa thời lượng — để kiểm lại câu nào mất ý.
+        "originalText": original_text,
     }
 
 
@@ -105,6 +113,7 @@ def _parse_segments(raw: list[dict] | None) -> list[SourceSegment]:
             start_sec=Decimal(str(s["startSec"])),
             end_sec=Decimal(str(s["endSec"])),
             text=s["text"],
+            quality_flags=tuple(f for f in (s.get("qualityFlags") or "").split(",") if f),
         )
         for s in raw or []
     ]
@@ -126,6 +135,7 @@ async def get_context(job_id: int) -> JobContext:
         source_segments=_parse_segments(payload.get("sourceSegments")),
         target_transcript_available=payload.get("targetTranscriptAvailable", False),
         target_segments=_parse_segments(payload.get("targetSegments")),
+        topic=" / ".join(t for t in (payload.get("courseTitle"), payload.get("lessonTitle")) if t),
     )
 
 

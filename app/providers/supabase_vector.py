@@ -145,6 +145,37 @@ async def match_segments(
     ]
 
 
+async def find_segments_by_keywords(lesson_id: int, keywords: list[str], *, scan_limit: int = 200) -> list[MatchedSegment]:
+    """Tìm câu trong 1 bài có chứa ít nhất một từ khóa (so chữ, không phải ngữ nghĩa, không gọi AI). Trả về theo thứ tự thời gian.
+
+    `keywords` PHẢI là từ chỉ gồm chữ và số (caller đã lọc) vì được ghép vào biểu thức lọc của PostgREST.
+    """
+    safe = [k for k in keywords if k.isalnum()]
+    if not safe:
+        return []
+    try:
+        resp = await get_client().get(
+            "transcript_embeddings",
+            params={
+                "select": "segment_id,content,start_sec,end_sec",
+                "lesson_id": f"eq.{lesson_id}",
+                "or": "(" + ",".join(f"content.ilike.*{k}*" for k in safe) + ")",
+                "order": "start_sec.asc",
+                "limit": str(scan_limit),
+            },
+        )
+        resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise map_http_error(exc) from exc
+    return [
+        MatchedSegment(
+            segment_id=row["segment_id"], lesson_id=lesson_id, content=row["content"],
+            start_sec=float(row["start_sec"]), end_sec=float(row["end_sec"]), similarity=0.0,
+        )
+        for row in resp.json()
+    ]
+
+
 async def match_segments_by_lessons(
     lesson_ids: list[int], query_embedding: list[float], *, limit: int | None = None,
     min_similarity: float | None = None,

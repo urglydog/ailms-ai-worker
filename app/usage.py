@@ -77,7 +77,8 @@ def estimate_tokens(text: str) -> int:
 
 
 def report_gemini(
-    *, model: str, prompt_tokens: int, completion_tokens: int, thinking_tokens: int = 0, embedding: bool = False, estimated: bool = False
+    *, model: str, prompt_tokens: int, completion_tokens: int, thinking_tokens: int = 0, embedding: bool = False, estimated: bool = False,
+    search_queries: int = 0,
 ) -> None:
     """Báo một lệnh gọi Gemini (sinh văn bản hoặc nhúng). Không có nhãn thì ghi vào tính năng `UNTAGGED` để lộ ra chỗ chưa gắn nhãn."""
     tag = current_tag()
@@ -93,6 +94,8 @@ def report_gemini(
             "thinkingTokens": thinking_tokens,
             "embedding": embedding,
             "estimated": estimated,
+            # Google tính tiền theo TỪNG truy vấn tìm kiếm model thực hiện (Gemini 3 trở lên), tách khỏi tiền token.
+            "searchQueries": search_queries,
         },
         tag,
     )

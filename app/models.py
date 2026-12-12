@@ -19,6 +19,8 @@ class Segment:
     start: float
     end: float
     text: str
+    #: True nếu Whisper báo không chắc nghe đúng câu này (xem `dubbing_quality.is_asr_uncertain`).
+    asr_uncertain: bool = False
 
     @property
     def duration(self) -> float:

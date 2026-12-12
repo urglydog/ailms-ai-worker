@@ -69,6 +69,10 @@ class SttSegment:
     start: float
     end: float
     text: str
+    # Điểm tin cậy Whisper trả sẵn cho từng câu (None nếu nhà cung cấp không trả).
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
+    compression_ratio: float | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +148,10 @@ def _first_word_start(words: list[WordTimestamp], seg_start: float, seg_end: flo
     return seg_start
 
 
+def _optional_float(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) else None
+
+
 def _parse_response(payload: dict) -> TranscriptionResult:
     """Chuyển JSON của Groq thành dataclass. Sai định dạng thì raise, không trả dict."""
     try:
@@ -155,6 +163,9 @@ def _parse_response(payload: dict) -> TranscriptionResult:
             SttSegment(
                 start=_first_word_start(words, float(s["start"]), float(s["end"])),
                 end=float(s["end"]), text=s["text"].strip(),
+                avg_logprob=_optional_float(s.get("avg_logprob")),
+                no_speech_prob=_optional_float(s.get("no_speech_prob")),
+                compression_ratio=_optional_float(s.get("compression_ratio")),
             )
             for s in payload.get("segments", [])
             if s.get("text", "").strip()

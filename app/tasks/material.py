@@ -128,6 +128,15 @@ async def _run_and_cleanup(generation_id: int) -> dict:
             return_exceptions=True,
         )
 
+def _report_wasted_attempt(feature: str, response: gemini.LlmResult) -> None:
+    """BE chỉ ghi chi phí của lần sinh THÀNH CÔNG; lần bị loại vì sai định dạng vẫn tốn tiền nên phải tự báo, kẻo thống kê thấp hơn hóa đơn."""
+    with usage_mod.usage_tag(feature):
+        usage_mod.report_gemini(
+            model=response.model, prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens, thinking_tokens=response.thinking_tokens,
+        )
+
+
 @usage_mod.tagged("MATERIAL", already_logged=True)
 async def _generate_mindmap(text: str, language: str, quantity: str | None = None) -> str | None:
     depth_line = material_options.mindmap_depth_line(quantity) or "Do sau toi da 4-5 cap."
@@ -170,6 +179,7 @@ async def _generate_mindmap(text: str, language: str, quantity: str | None = Non
             usage = {"promptTokens": response.prompt_tokens, "completionTokens": response.completion_tokens, "totalTokens": response.total_tokens, "thinkingTokens": response.thinking_tokens, "model": response.model}
             return code, usage
             
+        _report_wasted_attempt("MINDMAP", response)
         log.warning(f"Mermaid code khong hop le lan {attempt + 1}, dang thu lai. Code: {code}")
         prompt += "\nLuu y: Ban da tra ve sai cu phap trong lan truoc. Hay chac chan dung dung cu phap flowchart TD cua Mermaid va khong dung markdown list trong text!"
         
@@ -216,6 +226,7 @@ async def _generate_flashcards(
         except json.JSONDecodeError:
             pass
             
+        _report_wasted_attempt("FLASHCARD", response)
         log.warning(f"Flashcard JSON khong hop le lan {attempt + 1}, dang thu lai. Output: {content}")
         prompt += "\nLuu y: Ban da tra ve sai dinh dang JSON trong lan truoc. Hay chac chan tra ve JSON array hop le!"
         
@@ -263,6 +274,7 @@ async def _generate_quizzes(
         except json.JSONDecodeError:
             pass
             
+        _report_wasted_attempt("QUIZ", response)
         log.warning(f"Quiz JSON khong hop le lan {attempt + 1}, dang thu lai. Output: {content}")
         prompt += "\nLuu y: Ban da tra ve sai dinh dang JSON trong lan truoc. Hay chac chan tra ve JSON array hop le va dung 4 options!"
         
