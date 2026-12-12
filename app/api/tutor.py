@@ -6,10 +6,8 @@ Bon quy tac tuyet doi khong duoc lam sai:
     cua de tai, vi pham la pha vo muc tieu nghien cuu.
   · BR-TUTOR-02 — moi phan hoi ve kien thuc bai giang BAT BUOC kem it nhat
     mot moc thoi gian nhap duoc.
-  · BR-TUTOR-03 (mo rong) — uu tien tra loi trong pham vi transcript truy xuat tu
-    Supabase Vector; KHONG tim thay doan nao du lien quan (duoi nguong
-    settings.rag_min_similarity) thi fallback Google Search Grounding, co guard-rail
-    chu de trong system prompt (xem app/services/tutor_service.py::answer).
+  · BR-TUTOR-03 (mo rong) — uu tien bai dang mo, roi toi bai khac trong khoa, cuoi cung
+    moi Google Search; tat ca trong 1 lan goi (xem app/services/tutor_service.py::answer).
   · BR-TUTOR-04 — toi da 30 tin nhan/hoc vien/ngay, RAG lay toi da 5 doan.
 """
 
@@ -46,6 +44,8 @@ class TutorAskRequest(BaseModel):
     #: UC30 mở rộng — vài lượt gần nhất của phiên chat (cũ -> mới, KHÔNG gồm câu hỏi hiện
     #: tại), để Gemini nhớ được ngữ cảnh câu hỏi nối tiếp kiểu "câu hỏi trên là gì?".
     history: list[HistoryTurn] = Field(default_factory=list)
+    #: Bản ghi nhớ Markdown của phiên (be/ lưu, sinh bởi `/memory`) — thay cho các lượt cũ không còn gửi nguyên văn.
+    memory: str | None = Field(default=None, max_length=8000)
     #: UC30 mở rộng — tệp học viên đính kèm cùng câu hỏi (ảnh/tài liệu/mã nguồn).
     attachments: list[AttachmentIn] = Field(default_factory=list)
     language: str | None = None
@@ -94,7 +94,9 @@ async def ask(request: TutorAskRequest) -> TutorAskResponse:
         with usage_mod.usage_tag(
             "TUTOR_CHAT", user_id=request.user_id, course_id=request.course_id, lesson_id=request.current_lesson_id,
         ):
-            result = await tutor_service.answer(request.course_id, request.current_lesson_id, **common_kwargs)
+            result = await tutor_service.answer(
+                request.course_id, request.current_lesson_id, memory=request.memory, **common_kwargs,
+            )
     elif request.lesson_id == -1:
         # BUG THẬT (12/10/2026) — `lesson_id=-1` là sentinel "không gắn bài học nào" (QuizService
         # giải thích câu hỏi trắc nghiệm), nhưng trước đây vẫn bị route qua `answer_single_lesson()`
@@ -131,6 +133,28 @@ async def title(request: TutorTitleRequest) -> TutorTitleResponse:
     tự đặt tên cuộc trò chuyện (giống ChatGPT/Gemini) thay vì luôn rút gọn câu hỏi đầu."""
     generated = await tutor_service.generate_title(request.question, request.answer)
     return TutorTitleResponse(title=generated)
+
+
+class TutorMemoryRequest(BaseModel):
+    memory: str | None = Field(default=None, max_length=8000)
+    messages: list[HistoryTurn] = Field(min_length=1, max_length=40)
+    course_id: int | None = None
+    user_id: int | None = None
+
+
+class TutorMemoryResponse(BaseModel):
+    memory: str
+
+
+@router.post("/memory", response_model=TutorMemoryResponse, status_code=status.HTTP_200_OK)
+async def memory(request: TutorMemoryRequest) -> TutorMemoryResponse:
+    """be/ gọi nền sau khi đã trả lời học viên: gộp các tin cũ vào bản ghi nhớ ngắn của phiên chat."""
+    try:
+        with usage_mod.usage_tag("TUTOR_MEMORY", user_id=request.user_id, course_id=request.course_id):
+            updated = await tutor_service.update_memory(request.memory, [m.model_dump() for m in request.messages])
+    except ProviderInvalidResponse as exc:
+        raise HTTPException(status_code=502, detail=log_redaction.safe_error(exc)) from exc
+    return TutorMemoryResponse(memory=updated)
 
 
 # ── Gia sư AI mở rộng (26/11/2026) — câu hỏi gợi ý theo bài + Insight cho giảng viên ──

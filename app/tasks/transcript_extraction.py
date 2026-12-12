@@ -33,7 +33,7 @@ from app.config import settings
 from app.http import backend_client
 from app.models import Segment
 from app.providers import gemini, groq_asr, supabase_vector
-from app.services import tutor_indexing
+from app.services import dubbing_quality, tutor_indexing
 from app.services.dubbing_service import MIN_SPEECH_RATIO, split_into_chunks
 
 log = logging.getLogger(__name__)
@@ -80,6 +80,7 @@ async def _extract_source_transcript(lesson_id: int, video_source: str, video_ur
             for s in stt.segments:
                 all_segments.append(Segment(
                     seq=next_seq, start=chunk.start_sec + s.start, end=chunk.start_sec + s.end, text=s.text,
+                    asr_uncertain=dubbing_quality.is_asr_uncertain(s.avg_logprob, s.no_speech_prob, s.compression_ratio),
                 ))
                 next_seq += 1
 
@@ -89,7 +90,8 @@ async def _extract_source_transcript(lesson_id: int, video_source: str, video_ur
             return {"status": "SKIPPED", "lessonId": lesson_id}
 
         segment_dtos = [
-            backend_client.segment_to_json(seg.seq, Decimal(str(seg.start)), Decimal(str(seg.end)), seg.text)
+            backend_client.segment_to_json(seg.seq, Decimal(str(seg.start)), Decimal(str(seg.end)), seg.text,
+                                           quality_flags=[dubbing_quality.ASR_UNCERTAIN] if seg.asr_uncertain else None)
             for seg in all_segments
         ]
         await backend_client.report_source_transcript(

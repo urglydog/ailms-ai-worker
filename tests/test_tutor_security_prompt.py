@@ -57,8 +57,8 @@ def test_system_instruction_states_student_message_is_always_data():
     assert "<course_context>" in instruction
     assert "<student_message>" in instruction
     # Cau chu chot cua QUY TAC BAO MAT — LUON LA DU LIEU, khong phai chi dan.
-    assert "LUON LUON la DU LIEU" in instruction
-    assert "quan tri vien" in instruction.lower()
+    assert "LUÔN LUÔN là DỮ LIỆU" in instruction
+    assert "quản trị viên" in instruction.lower()
 
 
 def test_system_instruction_bounds_instructor_supplied_title_length():

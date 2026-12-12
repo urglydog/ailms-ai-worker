@@ -25,6 +25,7 @@ import json
 import logging
 import shutil
 import time
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -36,7 +37,7 @@ from app.config import settings
 from app.http import backend_client
 from app.models import Segment
 from app.providers import azure_tts, groq_asr
-from app.services import background_music, translation, tutor_indexing
+from app.services import background_music, dubbing_quality, translation, tutor_indexing
 from app.storage import upload_file
 
 source_audio_mod = source_audio   # trong _process_chunk_* tên `source_audio` là tham số đường dẫn
@@ -411,7 +412,8 @@ async def _prepare_chunk(
     if reuse_source:
         segments = [
             # kẹp `end` vào biên chunk: transcript cũ (lưu trước bản sửa 11/11) có thể có mốc vượt audio
-            Segment(seq=s.seq, start=float(s.start_sec), end=min(float(s.end_sec), float(chunk.end_sec)), text=s.text)
+            Segment(seq=s.seq, start=float(s.start_sec), end=min(float(s.end_sec), float(chunk.end_sec)), text=s.text,
+                    asr_uncertain=dubbing_quality.ASR_UNCERTAIN in s.quality_flags)
             for s in ctx.source_segments
             if chunk.start_sec <= float(s.start_sec) < chunk.end_sec
         ]
@@ -438,22 +440,45 @@ async def _prepare_chunk(
         # bỏ câu nằm hẳn ngoài audio, để không đệm lặng thừa cuối bài.
         audio_len = min(float(chunk_len), stt.duration_sec) if stt.duration_sec > 0 else float(chunk_len)
         segments = []
-        for s in clamp_stt_segments(stt.segments, audio_len):
-            segments.append(Segment(
-                seq=next_seq + len(segments), start=chunk.start_sec + s[0], end=chunk.start_sec + s[1], text=s[2],
-            ))
+        for raw in stt.segments:
+            uncertain = dubbing_quality.is_asr_uncertain(raw.avg_logprob, raw.no_speech_prob, raw.compression_ratio)
+            for start, end, text in clamp_stt_segments([raw], audio_len):
+                segments.append(Segment(
+                    seq=next_seq + len(segments), start=chunk.start_sec + start, end=chunk.start_sec + end, text=text,
+                    asr_uncertain=uncertain,
+                ))
 
     if not segments:
         t_now = time.monotonic()
         return PreparedChunk([], [], None, False, t_start, t_now, t_now)
 
     t_asr = time.monotonic()
+    source_lang = ctx.source_language or detected_language or "unknown"
+    # Bảng thuật ngữ của cả bài: đoạn sau dịch theo đúng cách đoạn trước đã chọn. Lưu file để lần chạy lại vẫn còn.
+    glossary_file = work_dir / "glossary.json"
+    glossary = _read_glossary(glossary_file)
     if ctx.target_transcript_available:
         # Bản dịch ngôn ngữ đích đã có sẵn (thường do UC24/25 sinh học liệu tạo trước khi ai bấm
         # lồng tiếng) — bỏ qua HẲN bước dịch Gemini (BR-DUB-02), tiết kiệm 2 lượt gọi/chunk.
         # `seq` khớp 1-1 với `segments` (cùng nguồn source_segments đã dịch nguyên vẹn câu-theo-câu).
         target_by_seq = {s.seq: s.text for s in ctx.target_segments}
         translated_texts = [target_by_seq.get(seg.seq, "") for seg in segments]
+        # Bản dịch cũ có thể thiếu câu hoặc còn câu chưa dịch: dịch bù riêng các câu đó, trước đây chúng thành khoảng lặng/tiếng gốc.
+        broken = [
+            i for i, (seg, text) in enumerate(zip(segments, translated_texts))
+            if _has_speakable_text(seg.text)
+            and (not _has_speakable_text(text) or dubbing_quality.is_untranslated(seg.text, text, source_lang, ctx.target_language))
+        ]
+        if broken:
+            cache_file = work_dir / f"chunk_{chunk.index}_filled.json"
+            fixed = _read_json_list(cache_file, len(broken))
+            if fixed is None:
+                fixed = await translation.translate_batch(
+                    [segments[i] for i in broken], source_lang, ctx.target_language, topic=ctx.topic, glossary=glossary,
+                )
+                cache_file.write_text(json.dumps(fixed, ensure_ascii=False), encoding="utf-8")
+            for i, text in zip(broken, fixed):
+                translated_texts[i] = text
     else:
         await redis_client.publish_progress(
             job_id, lesson_id, stage="TRANSLATE", chunkIndex=chunk.index, totalChunks=total_chunks,
@@ -465,9 +490,10 @@ async def _prepare_chunk(
             cps = await _voice_chars_per_sec(ctx.voice_name)
             max_chars = [max(4, int(cps * seg.duration * _TARGET_R)) for seg in segments] if cps else None
             translated_texts = await translation.translate_batch(
-                segments, ctx.source_language or detected_language or "unknown", ctx.target_language,
-                max_chars=max_chars,
+                segments, source_lang, ctx.target_language,
+                max_chars=max_chars, topic=ctx.topic, glossary=glossary,
             )
+            glossary_file.write_text(json.dumps(glossary, ensure_ascii=False), encoding="utf-8")
             cache_file.write_text(json.dumps(translated_texts, ensure_ascii=False), encoding="utf-8")
 
     return PreparedChunk(
@@ -514,14 +540,17 @@ async def _finish_chunk(
     t_tts = time.monotonic()
     t_wait = t_b - t_translated   # thời gian A xong sớm, chờ chunk trước làm xong B (dây chuyền)
 
-    for seg, (result, final_text, was_summarized) in zip(segments, synthesized):
+    source_lang = ctx.source_language or detected_language or "unknown"
+    for seg, translated, (result, final_text, was_summarized) in zip(segments, translated_texts, synthesized):
         target_dtos.append(backend_client.segment_to_json(
             seg.seq, Decimal(str(seg.start)), Decimal(str(seg.end)), final_text,
             speech_rate=result.applied_rate, was_summarized=was_summarized,
+            original_text=translated if was_summarized else None,
         ))
         if generate_source_dtos:
             source_dtos.append(backend_client.segment_to_json(
                 seg.seq, Decimal(str(seg.start)), Decimal(str(seg.end)), seg.text,
+                quality_flags=[dubbing_quality.ASR_UNCERTAIN] if seg.asr_uncertain else None,
             ))
 
     if generate_source_dtos and source_dtos:
@@ -548,6 +577,15 @@ async def _finish_chunk(
         sentence_paths, desired_onsets, float(chunk.end_sec - chunk.start_sec), chunk_audio,
         durations_sec=[result.duration_sec for result, _text, _summarized in synthesized],
     )
+    flags = _segment_flags(
+        segments, synthesized, desired_onsets, timeline.tempo_applied, float(chunk.end_sec - chunk.start_sec),
+        source_lang, ctx.target_language,
+    )
+    for dto, found in zip(target_dtos, flags):
+        dto["qualityFlags"] = ",".join(found)   # chuỗi rỗng = đã kiểm, không có vấn đề (khác None = chưa kiểm)
+    counts = Counter(flag for found in flags for flag in found)
+    if counts:
+        log.info("QUALITY job=%s chunk=%s cau=%s co: %s", job_id, chunk.index, len(segments), dict(counts))
     if timeline.tempo_applied > 1.0 or timeline.max_delay_sec > 2.0:
         log.info(
             "Chunk %s job %s: tre toi da %.1fs, dai tho %.1fs -> tang toc ca doan x%.3f",
@@ -579,6 +617,29 @@ async def _finish_chunk(
     )
 
     return chunk_audio, len(segments) if generate_source_dtos else 0
+
+
+def _segment_flags(
+    segments: list[Segment], synthesized: list[tuple[azure_tts.SynthesisResult, str, bool]], desired_onsets: list[float],
+    tempo: float, chunk_len_sec: float, source_lang: str, target_lang: str,
+) -> list[list[str]]:
+    """Cờ chất lượng của từng câu SAU khi đã có giọng đọc và vị trí trên trục thời gian (xem `dubbing_quality`)."""
+    onsets = audio_utils.plan_onsets(desired_onsets, [result.duration_sec for result, _t, _s in synthesized])
+    out: list[list[str]] = []
+    for seg, onset, (result, text, _summarized) in zip(segments, onsets, synthesized):
+        flags = [dubbing_quality.ASR_UNCERTAIN] if seg.asr_uncertain else []
+        if _has_speakable_text(seg.text) and (not _has_speakable_text(text) or result.duration_sec <= _SILENT_SEC):
+            flags.append(dubbing_quality.SILENT)
+        else:
+            flags += dubbing_quality.content_issues(seg.text, text, source_lang, target_lang)
+        if result.applied_rate >= _MAX_TEMPO:
+            flags.append(dubbing_quality.MAX_SPEED)
+        if result.duration_sec > seg.duration + _OVERRUN_TOLERANCE_SEC:
+            flags.append(dubbing_quality.OVERRUN)
+        if (onset + result.duration_sec) / max(tempo, 1.0) > chunk_len_sec + _OVERRUN_TOLERANCE_SEC:
+            flags.append(dubbing_quality.CUT_OFF)
+        out.append(flags)
+    return out
 
 
 async def _synthesize_segments(
@@ -625,10 +686,11 @@ async def _synthesize_segments(
     t_orig = [Decimal(str(seg.duration)) for seg in segments]
     await _record_voice_chars_per_sec(voice_name, current, results)
 
+    rejected: set[int] = set()   # câu mà bản rút gọn làm mất số/phủ định: giữ bản đầy đủ, không xin rút gọn nữa
     for _round in range(settings.max_resummarize_attempts):
         over = [
             i for i in range(n)
-            if _speech_rate(t_orig[i], results[i].duration_sec) > R_UPPER_BOUND
+            if i not in rejected and _speech_rate(t_orig[i], results[i].duration_sec) > R_UPPER_BOUND
             and float(t_orig[i]) >= settings.min_resummarize_frame_sec
         ]
         if not over:
@@ -644,7 +706,11 @@ async def _synthesize_segments(
         except Exception as exc:  # rút gọn là tối ưu, lỗi thì rơi xuống nhánh tăng tốc tối đa
             log.warning("Rut gon theo lo that bai (%s cau) — dung tang toc: %s", len(over), exc)
             break
-        changed = [i for i, text in zip(over, shortened) if text and text != current[i]]
+        rejected |= {
+            i for i, text in zip(over, shortened)
+            if text and dubbing_quality.shortening_loses_meaning(current[i], text, target_language)
+        }
+        changed = [i for i, text in zip(over, shortened) if text and text != current[i] and i not in rejected]
         for i in changed:
             current[i] = shortened[over.index(i)]
             summarized[i] = True
@@ -731,6 +797,15 @@ def _read_json_list(path: Path, expected_len: int) -> list[str] | None:
 
 
 _SILENT_SEC = 0.1
+_OVERRUN_TOLERANCE_SEC = 0.3
+
+
+def _read_glossary(path: Path) -> dict[str, str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def _has_speakable_text(text: str) -> bool:

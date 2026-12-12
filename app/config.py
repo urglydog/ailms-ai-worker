@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     chunk_minutes: int = 10          # BR-CHUNK-02: phân đoạn cố định 10 phút
     max_retry: int = 3               # BR-CHUNK-04: retry tối đa 3 lần
     rag_top_k: int = 5               # BR-TUTOR-04: tối đa 5 đoạn transcript
+    rag_keyword_top_k: int = 2        # trong số rag_top_k đoạn, tối đa bấy nhiêu đoạn tìm bằng từ khóa (0 = tắt)
+    rag_other_lessons_top_k: int = 3  # đoạn lấy thêm từ các bài khác khi bài đang mở đã có ngữ cảnh
     llm_format_retry: int = 2        # BR-MAT-06: gọi lại LLM tối đa 2 lần khi sai định dạng
 
     # Trần vòng lặp LLM Re-summarization (BR-DUB-03) — văn bản BR gốc không có điều kiện
@@ -144,6 +146,10 @@ class Settings(BaseSettings):
     # chỉ ~400 token. Hạ xuống "low" + đặt trần đầu ra (gồm cả token suy nghĩ) để chặn câu trả lời chạy dài. Đặt rỗng / 0 để quay về hành vi cũ.
     tutor_thinking_level: str = "low"
     tutor_max_output_tokens: int = 4096
+    # Bộ nhớ phiên Gia sư (12/12/2026): tin cũ trong lịch sử bị cắt còn N ký tự (2 tin gần nhất giữ dài hơn); bản ghi nhớ Markdown tối đa M ký tự.
+    tutor_history_max_chars: int = 700
+    tutor_history_last_chars: int = 2000
+    tutor_memory_max_chars: int = 1500
 
     # Thư mục file trung gian. Phải dọn sau mỗi job, tối đa 24 giờ (BR-STORAGE-01).
     temp_dir: str = "/tmp/lms-processing"

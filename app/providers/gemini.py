@@ -570,6 +570,7 @@ def _report_text_usage(payload: dict, model: str) -> None:
             prompt_tokens=int(usage.get("promptTokenCount", 0)),
             completion_tokens=int(usage.get("candidatesTokenCount", 0)),
             thinking_tokens=int(usage.get("thoughtsTokenCount", 0)),
+            search_queries=len(set(_parse_grounding((payload.get("candidates") or [{}])[0].get("groundingMetadata"))[1])),
         )
     except Exception:  # noqa: BLE001
         pass
