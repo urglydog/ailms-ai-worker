@@ -39,7 +39,9 @@ _CONFIG_KEYS = (
     "dubbing_thinking_level", "rag_min_similarity", "rag_top_k", "rag_keyword_top_k", "discovery_min_similarity",
     "discovery_similarity_top_k", "discovery_candidate_pool_size", "groq_asr_model",
 )
-_COT_BAI = ["khoa", "bai", "ten", "ngon_ngu", "seq", "bat_dau", "ket_thuc", "loi"]
+_COT_BAI = [
+    "ma_khoa_hoc", "ma_bai_hoc", "ten_bai_hoc", "ngon_ngu_loi_giang", "so_thu_tu_cau", "bat_dau_giay", "ket_thuc_giay", "loi_giang",
+]
 _LEAK_LEN = 60
 _NOTES = {
     "web": tutor_service._WEB_NOTE, "kien_thuc_chung": tutor_service._UNVERIFIED_NOTE, "web_khong_nguon": tutor_service._WEB_NO_SOURCE_NOTE,
@@ -55,9 +57,9 @@ def doc_bai(path: Path) -> dict[int, dict]:
         if reader.fieldnames != _COT_BAI:
             raise SystemExit(f"{path}: can dung cac cot {', '.join(_COT_BAI)}")
         for row in reader:
-            item = bai.setdefault(int(row["bai"]), {"khoa": int(row["khoa"]), "ten": row["ten"], "ngon_ngu": row["ngon_ngu"], "cau": []})
-            text = re.sub(r"\\[ntr]", " ", row["loi"]).strip()
-            item["cau"].append(Segment(seq=int(row["seq"]), start=float(row["bat_dau"]), end=float(row["ket_thuc"]), text=text))
+            item = bai.setdefault(int(row["ma_bai_hoc"]), {"khoa": int(row["ma_khoa_hoc"]), "ten": row["ten_bai_hoc"], "ngon_ngu": row["ngon_ngu_loi_giang"], "cau": []})
+            text = re.sub(r"\\[ntr]", " ", row["loi_giang"]).strip()
+            item["cau"].append(Segment(seq=int(row["so_thu_tu_cau"]), start=float(row["bat_dau_giay"]), end=float(row["ket_thuc_giay"]), text=text))
     return bai
 
 
