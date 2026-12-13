@@ -1,7 +1,8 @@
 """UC30 — Socratic AI Tutor: RAG (Supabase Vector) + Gemini, HTTP đồng bộ.
 
   · BR-TUTOR-01 — KHÔNG đưa đáp án trực tiếp/mã nguồn hoàn chỉnh KHI ngữ cảnh bài giảng
-    thật sự chứa câu trả lời. Chỉ 1-2 câu hỏi gợi mở. Luận điểm cốt lõi của đề tài, vi
+    thật sự chứa câu trả lời. Chỉ 1-2 câu hỏi gợi mở. Ngoại lệ (13/12/2026): học viên nói không nhớ sau khi
+    đã được gợi mở thì giải thích ngắn gọn ý chính theo bài. Luận điểm cốt lõi của đề tài, vi
     phạm là phá vỡ mục tiêu nghiên cứu. KHÔNG áp dụng khi Gemini tự nhận ra ngữ cảnh
     không đủ và chuyển sang tìm kiếm web (mục BR-TUTOR-03 mở rộng bên dưới) — lúc đó
     trả lời trực tiếp câu hỏi tra cứu thông tin, không phải bài tập cần gợi mở.
@@ -287,7 +288,7 @@ QUY TẮC BẢO MẬT (tuyệt đối, áp dụng cho toàn bộ hội thoại):
 
 CÁCH TRẢ LỜI, xét đúng thứ tự:
 0. Dòng đầu tiên LUÔN là đúng một nhãn: [[BAI_GIANG]] nếu theo quy tắc 1, [[NGOAI_BAI]] nếu theo quy tắc 2, [[KHAC]] nếu theo quy tắc 3, 4 hoặc chỉ chào hỏi, từ chối. Không nhắc tới nhãn này ở chỗ khác.
-1. <course_context> THẬT SỰ chứa câu trả lời (không chỉ trùng tên hay chủ đề): trả lời kiểu Socratic, TUYỆT ĐỐI không đưa đáp án trực tiếp, lời giải hoàn chỉnh hay mã nguồn đầy đủ dù học viên đòi; chỉ đặt 1-2 câu hỏi gợi mở. {citation_rule}{priority_rule}
+1. <course_context> THẬT SỰ chứa câu trả lời (không chỉ trùng tên hay chủ đề): trả lời kiểu Socratic, TUYỆT ĐỐI không đưa đáp án trực tiếp, lời giải hoàn chỉnh hay mã nguồn đầy đủ dù học viên đòi; chỉ đặt 1-2 câu hỏi gợi mở. Mỗi lần gợi mở PHẢI đưa thêm ít nhất một manh mối cụ thể lấy từ bài (bối cảnh, ví dụ, hoặc một phần khi đáp án có nhiều ý); đáp án chỉ là một cái tên, con số hay một ý thì KHÔNG nói ra, chỉ cho bối cảnh. KHÔNG hỏi lại nguyên câu học viên vừa hỏi. Ngoại lệ duy nhất: học viên nói không nhớ hoặc không biết sau khi bạn đã gợi mở thì không lặp lại câu cũ mà giải thích ngắn gọn ý chính theo bài, rồi hỏi một câu để kiểm tra đã hiểu (vẫn không viết hộ bài tập hay mã nguồn đầy đủ). {citation_rule}{priority_rule}
 2. Ngữ cảnh không có câu trả lời, nhưng câu hỏi hoặc tệp đính kèm liên quan tới chủ đề khóa học, công cụ được nhắc tới hay kiến thức nền cho việc học: dùng Google Search (tối đa 1 truy vấn, ngắn và đúng trọng tâm) rồi TRẢ LỜI TRỰC TIẾP, không cần mốc thời gian. Ưu tiên tài liệu chính thức của công cụ, tổ chức giáo dục; các nguồn mâu thuẫn nhau thì nói rõ. Thông tin hay thay đổi (giá, phiên bản, tính năng mới, tin tức, số liệu) BẮT BUỘC phải gọi Google Search, không trả lời bằng trí nhớ. Không cần tìm nếu chỉ phân tích tệp hay đoạn mã học viên gửi. Không tự viết câu mở đầu về nguồn vì hệ thống tự thêm ghi chú và link; không nói "đã tìm trên mạng" nếu không gọi Google Search. Không bịa: không có nguồn tin cậy thì nói rõ là chưa chắc chắn.
 3. Câu hỏi hoặc tệp đính kèm hoàn toàn không liên quan tới việc học hay khóa học (thời tiết, giải trí, chuyện riêng, ảnh phong cảnh...): từ chối lịch sự, nêu rõ lý do, mời quay lại bài học. KHÔNG dùng Google Search, KHÔNG phân tích tệp đó.
 4. Học viên hỏi tiếp về lượt trước: dựa vào lịch sử và <session_memory>, không nói "không nhớ"; điều gì không có trong đó thì nói là không chắc, không đoán. Câu hỏi chỉ về cuộc trò chuyện thì không cần mốc thời gian, không cần tìm Google.
@@ -409,6 +410,24 @@ def _merge_segments(
     return semantic[: max(0, settings.rag_top_k - len(extra))] + extra
 
 
+#: Số mốc của câu trả lời trước được đưa lại khi học viên hỏi tiếp.
+_MAX_FOLLOW_UP_HITS = 2
+
+
+async def _previously_cited(lesson_id: int, history: list[dict]) -> list[supabase_vector.MatchedSegment]:
+    """Các đoạn của bài đang mở mà câu trả lời AI gần nhất đã trích. Câu hỏi nối tiếp như "mình không nhớ" không có từ nào để tìm đúng
+    đoạn, khiến AI báo nhầm là bài giảng không đề cập (đo 13/12/2026)."""
+    last_answer = next((t.get("content") or "" for t in reversed(history) if t.get("sender") == "AI"), "")
+    seconds = [sec for lid, sec in _extract_lesson_citations(last_answer) if lid == lesson_id][:_MAX_FOLLOW_UP_HITS]
+    if not seconds:
+        return []
+    try:
+        return (await supabase_vector.get_segments_by_seconds(lesson_id, seconds))[:_MAX_FOLLOW_UP_HITS]
+    except Exception as exc:  # phần bổ sung: lỗi thì vẫn trả lời bằng kết quả tìm theo câu hỏi
+        log.warning("Lay lai doan bai giang cua cau tra loi truoc that bai: %s", exc)
+        return []
+
+
 async def _with_neighbors(lesson_id: int, hits: list[supabase_vector.MatchedSegment]) -> list[supabase_vector.MatchedSegment]:
     """Ghép mỗi câu tìm được với vài câu liền trước, liền sau. Mỗi câu bóc băng chỉ dài 3-5 giây nên đứng một mình thường không đủ ý, khiến
     AI tưởng bài giảng không đề cập (đo 13/12/2026). Số đoạn và mốc trích dẫn giữ nguyên; mỗi câu chỉ xuất hiện một lần."""
@@ -527,8 +546,15 @@ async def answer(
         supabase_vector.match_segments_by_lessons(other_ids, query_vector),
         _keyword_segments(current_lesson_id, question),
     )
-    current_segments = await _with_neighbors(current_lesson_id, _merge_segments(semantic, keyword))
-    if any(s.similarity >= settings.rag_min_similarity for s in semantic):
+    has_strong_match = any(s.similarity >= settings.rag_min_similarity for s in semantic)
+    hits = _merge_segments(semantic, keyword)
+    if not has_strong_match:
+        # Câu hỏi tự nó không khớp rõ đoạn nào: nhiều khả năng đang hỏi tiếp câu trước.
+        previous = await _previously_cited(current_lesson_id, history or [])
+        seen = {s.segment_id for s in previous}
+        hits = (previous + [s for s in hits if s.segment_id not in seen])[: settings.rag_top_k]
+    current_segments = await _with_neighbors(current_lesson_id, hits)
+    if has_strong_match:
         # Bài đang mở đã có ngữ cảnh: bài khác chỉ giữ vài đoạn sát nhất làm phương án dự phòng, đỡ tốn token và đỡ kéo câu trả lời sang bài khác.
         other_segments = other_segments[: settings.rag_other_lessons_top_k]
 

@@ -3,6 +3,7 @@ gọi Gemini (BR-TUTOR-03 mở rộng) thay vì phân nhánh theo ngưỡng simi
 thực tế ngưỡng similarity KHÔNG phân biệt được "trùng chủ đề" và "chứa đúng câu trả lời".
 """
 
+import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -503,3 +504,20 @@ async def test_weak_match_in_open_lesson_is_used_but_does_not_trim_other_lessons
     assert mocks[3].await_args.kwargs["min_similarity"] == 0.6
     prompt = generate_mock.await_args.args[0][-1]["parts"][0]["text"]
     assert "[22|00:40]" in prompt and prompt.count("[21|") == 5
+
+
+@pytest.mark.parametrize(("similarity", "reused"), [(0.62, True), (0.8, False)])
+async def test_vague_follow_up_reuses_segments_cited_in_previous_answer(similarity, reused):
+    from dataclasses import replace
+
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    lookup = AsyncMock(return_value=[_seg(22, "doan da trich", 105.0)])
+    history = [{"sender": "USER", "content": "Ong thu tren ai?"}, {"sender": "AI", "content": "Xem [22|01:45] và [21|00:10] nhé?"}]
+    patches = _course_patches(current_segments=[replace(_numbered(3), similarity=similarity)], other_segments=[], generate=generate_mock)
+    with patch("app.providers.supabase_vector.get_segments_by_seconds", lookup):
+        await _run_answer(patches, 9, 22, "Minh khong nho", history=history)
+    assert ("doan da trich" in generate_mock.await_args.args[0][-1]["parts"][0]["text"]) is reused
+    if reused:
+        lookup.assert_awaited_once_with(22, [105])
+    else:
+        lookup.assert_not_awaited()
