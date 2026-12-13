@@ -167,6 +167,14 @@ single flowing paragraph. Example:
 """
 
 
+def _risk_unknown() -> AssessRiskRes:
+    return AssessRiskRes(
+        risk_level="UNKNOWN",
+        explanation="- Chưa đánh giá được mức rủi ro lúc này vì hệ thống AI chưa phản hồi.\n"
+                    "- Mức này không có nghĩa là bài thi an toàn. Vui lòng xem lại video và các cảnh báo của lượt thi.",
+    )
+
+
 @router.post("/assess-risk", response_model=AssessRiskRes, status_code=status.HTTP_200_OK)
 async def assess_risk(request: AssessRiskReq) -> AssessRiskRes:
     usage_mod.set_tag("PROCTORING_RISK")
@@ -181,12 +189,13 @@ async def assess_risk(request: AssessRiskReq) -> AssessRiskRes:
             prompt, system_instruction=_RISK_SYSTEM_INSTRUCTION, thinking_level=settings.proctoring_risk_thinking_level or None,
         )
         data = _extract_json(result.text)
-        risk_level = str(data.get("risk_level", "LOW")).upper()
+        risk_level = str(data.get("risk_level", "")).upper()
         if risk_level not in ("LOW", "MEDIUM", "HIGH"):
-            risk_level = "LOW"
+            # Mức lạ hoặc thiếu: không đoán là LOW (dễ hiểu nhầm "đã kiểm, an toàn").
+            return _risk_unknown()
         return AssessRiskRes(risk_level=risk_level, explanation=str(data.get("explanation", "")))
     except Exception as e:
-        log.warning("assess_risk that bai, fallback LOW: %s", e)
-        # Fail-open (khớp docblock be/QuizService.assessRisk) — không có nhận định AI thì
-        # coi như LOW thay vì chặn hiển thị kết quả bài thi.
-        return AssessRiskRes(risk_level="LOW", explanation="Không thể phân tích rủi ro tự động lúc này.")
+        log.warning("assess_risk that bai, tra UNKNOWN: %s", type(e).__name__)
+        # Fail-open (khớp docblock be/QuizService.assessRisk): vẫn hiện kết quả bài thi, nhưng KHÔNG ghi LOW —
+        # LOW nghĩa là "đã kiểm, rủi ro thấp", còn đây là "chưa kiểm được".
+        return _risk_unknown()
