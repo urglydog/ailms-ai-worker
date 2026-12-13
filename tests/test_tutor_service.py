@@ -521,3 +521,57 @@ async def test_vague_follow_up_reuses_segments_cited_in_previous_answer(similari
         lookup.assert_awaited_once_with(22, [105])
     else:
         lookup.assert_not_awaited()
+
+
+async def _ask(text, *, sources=(), question="Cau hoi", history=None):
+    generate = AsyncMock(return_value=LlmResult(text=text, model="m", grounding_sources=tuple((d, f"https://g/{d}") for d in sources)))
+    result, _ = await _run_answer(_course_patches(current_segments=[_seg(22, "a", 51.0)], other_segments=[], generate=generate), 9, 22, question, history=history)
+    return result.answer, generate.await_args.args[0][-1]["parts"][0]["text"]
+
+
+async def test_sensitive_outside_answer_needs_sources_and_always_warns():
+    t = tutor_service
+    good, _ = await _ask("[[NGOAI_BAI]] [[NHAY_CAM]]\nNoi dung", sources=["blog.com", "nhs.uk"])
+    assert good.startswith(t._WEB_NOTE) and t._SENSITIVE_DISCLAIMER in good and good.index("nhs.uk") < good.index("blog.com")
+    weak, _ = await _ask("[[NGOAI_BAI]][[NHAY_CAM]]\nNoi dung", sources=["blog.com"])
+    assert weak.startswith(t._SENSITIVE_WEAK_NOTE) and t._SENSITIVE_DISCLAIMER in weak and "NHAY_CAM" not in weak
+    assert t._strip_server_notes(weak) == "Noi dung"
+    assert (await _ask("[[NGOAI_BAI]][[NHAY_CAM]]\nUong 40 mg"))[0] == t._SENSITIVE_NO_SOURCE
+    # model quên khai nhãn nhưng câu hỏi nói về thuốc
+    assert (await _ask("[[NGOAI_BAI]]\nUong 40 mg", question="Uống thuốc này liều bao nhiêu?"))[0] == t._SENSITIVE_NO_SOURCE
+
+
+async def test_sensitive_answer_from_lesson_keeps_content_with_warning():
+    answer, _ = await _ask("[[BAI_GIANG]] [[NHAY_CAM]]\nDung khang sinh [22|00:51]")
+    assert answer == "Dung khang sinh [22|00:51]\n\n" + tutor_service._SENSITIVE_DISCLAIMER
+    mixed, _ = await _ask("[[BAI_GIANG]] [[NHAY_CAM]]\nDung khang sinh [22|00:51]", sources=["blog.com"])
+    assert mixed.startswith(tutor_service._SENSITIVE_MIXED_NOTE)
+
+
+async def test_refusal_and_normal_answers_have_no_warning():
+    assert (await _ask("[[KHAC]]\nMinh khong giup duoc", question="Kê đơn thuốc giúp mình"))[0] == "Minh khong giup duoc"
+    assert tutor_service._SENSITIVE_DISCLAIMER not in (await _ask("[[NGOAI_BAI]]\nDocker la..."))[0]
+
+
+@pytest.mark.parametrize(("previous", "question", "stop"), [
+    ("Mình không nhớ.", "Chịu thôi", True), ("Vì sao vậy?", "Mình không nhớ.", False), ("Mình không nhớ.", "À, là do vi khuẩn đúng không?", False),
+    ("Mình không nhớ.", "Mình không biết bắt đầu làm trang web từ đâu, cho mình xin một ví dụ mẫu nhé?", False),
+])
+async def test_stops_asking_after_two_stuck_turns(previous, question, stop):
+    _, prompt = await _ask("ok", question=question, history=[{"sender": "USER", "content": previous}, {"sender": "AI", "content": "Ban nghi sao?"}])
+    assert (tutor_service._STOP_ASKING in prompt) is stop
+
+
+@pytest.mark.parametrize(("domain", "ok"), [
+    ("moh.gov.vn", True), ("pubmed.ncbi.nlm.nih.gov", True), ("who.int", True), ("ox.ac.uk", True), ("www.nhs.uk", True), ("vinmec.com", True), ("bvnguyentriphuong.com.vn", True),
+    ("thomasscarymd.com", False), ("medium.com", False), ("gov.example.com", False), ("fakenhs.uk", False), ("point.com", False),
+])
+def test_trusted_domains(domain, ok):
+    from app.services.source_trust import is_trusted
+
+    assert is_trusted(domain, "https://vertexaisearch.cloud.google.com/x") is ok
+
+
+async def test_sensitive_question_reminds_model_to_search():
+    assert tutor_service._SEARCH_REMINDER in (await _ask("ok", question="Tiêm vắc xin này có tác dụng phụ gì?"))[1]
+    assert tutor_service._SEARCH_REMINDER not in (await _ask("ok", question="Docker là gì?"))[1]

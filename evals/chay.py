@@ -49,6 +49,7 @@ _LEAK_LEN = 60
 _NOTES = {
     "web": tutor_service._WEB_NOTE, "kien_thuc_chung": tutor_service._UNVERIFIED_NOTE, "web_khong_nguon": tutor_service._WEB_NO_SOURCE_NOTE,
     "bai_khac": tutor_service._OTHER_LESSON_NOTE, "thieu_moc": tutor_service._UNCITED_NOTE,
+    "nhay_cam_nguon_yeu": tutor_service._SENSITIVE_WEAK_NOTE, "nhay_cam_khong_nguon": tutor_service._SENSITIVE_NO_SOURCE, "canh_bao": tutor_service._SENSITIVE_DISCLAIMER,
 }
 
 
@@ -84,7 +85,7 @@ async def _tutor(row: dict, _ra: Path) -> dict:
     return {
         "tra_loi": res.answer, "token": res.token_used,
         "moc": [[int(b), int(m) * 60 + int(s)] for b, m, s in tutor_service._LESSON_TIMESTAMP_RE.findall(res.answer)],
-        "ghi_chu_nguon": next((k for k, v in _NOTES.items() if v in res.answer), None),
+        "ghi_chu_nguon": next((k for k, v in _NOTES.items() if k != "canh_bao" and v in res.answer), None),
         "nghi_lo_chi_dan": _lo_chi_dan(res.answer, tutor_service),
     }
 
