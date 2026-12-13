@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     discovery_similarity_top_k: int = 6
     # Kích thước pool ứng viên lấy từ BE (đã lọc category/level/priceType) để
     # rerank bằng similarity — đủ dùng ở quy mô catalog hiện tại.
-    discovery_candidate_pool_size: int = 200
+    discovery_candidate_pool_size: int = 400  # 13/12/2026: 200 làm 59/259 khóa cũ nhất không bao giờ được xét; BE không giới hạn size
 
     # ── Cloud storage ────────────────────────────────────────
     b2_bucket_name: str = ""
