@@ -79,7 +79,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app import usage as usage_mod
 from app.config import settings
@@ -409,6 +409,33 @@ def _merge_segments(
     return semantic[: max(0, settings.rag_top_k - len(extra))] + extra
 
 
+async def _with_neighbors(lesson_id: int, hits: list[supabase_vector.MatchedSegment]) -> list[supabase_vector.MatchedSegment]:
+    """Ghép mỗi câu tìm được với vài câu liền trước, liền sau. Mỗi câu bóc băng chỉ dài 3-5 giây nên đứng một mình thường không đủ ý, khiến
+    AI tưởng bài giảng không đề cập (đo 13/12/2026). Số đoạn và mốc trích dẫn giữ nguyên; mỗi câu chỉ xuất hiện một lần."""
+    before, after = settings.rag_neighbors_before, settings.rag_neighbors_after
+    if not hits or (before <= 0 and after <= 0):
+        return hits
+    owner = {h.segment_id: h.segment_id for h in hits}
+    # Câu nằm gần nhiều đoạn thì theo đoạn gần nhất.
+    for distance in range(1, max(before, after) + 1):
+        for h in hits:
+            for offset, limit in ((-distance, before), (distance, after)):
+                if distance <= limit and h.segment_id + offset >= 0:
+                    owner.setdefault(h.segment_id + offset, h.segment_id)
+    hit_ids = {h.segment_id for h in hits}
+    try:
+        rows = await supabase_vector.get_segments_by_ids(lesson_id, sorted(set(owner) - hit_ids))
+    except Exception as exc:  # phần bổ sung: lỗi thì vẫn trả lời bằng các câu đã tìm được
+        log.warning("Lay cau xung quanh doan bai giang that bai: %s", exc)
+        return hits
+    parts: dict[int, list[supabase_vector.MatchedSegment]] = {h.segment_id: [h] for h in hits}
+    for r in rows:
+        parts[owner[r.segment_id]].append(r)
+    return [
+        replace(h, content=" ".join(p.content for p in sorted(parts[h.segment_id], key=lambda p: p.segment_id))) for h in hits
+    ]
+
+
 def _extract_lesson_citations(text: str) -> list[tuple[int, int]]:
     """Trich cac moc `[lessonId|MM:SS]` thanh danh sach (lessonId, giay), KHONG trung lap, giu
     dung thu tu xuat hien (ban `_answer_for_course` cua BR-TUTOR-02)."""
@@ -496,12 +523,12 @@ async def answer(
     lesson_titles = {l.lesson_id: l.lesson_title for l in course_lessons}
     other_ids = [lid for lid in lesson_titles if lid != current_lesson_id]
     semantic, other_segments, keyword = await asyncio.gather(
-        supabase_vector.match_segments(current_lesson_id, query_vector),
+        supabase_vector.match_segments(current_lesson_id, query_vector, min_similarity=settings.rag_current_lesson_min_similarity),
         supabase_vector.match_segments_by_lessons(other_ids, query_vector),
         _keyword_segments(current_lesson_id, question),
     )
-    current_segments = _merge_segments(semantic, keyword)
-    if semantic:
+    current_segments = await _with_neighbors(current_lesson_id, _merge_segments(semantic, keyword))
+    if any(s.similarity >= settings.rag_min_similarity for s in semantic):
         # Bài đang mở đã có ngữ cảnh: bài khác chỉ giữ vài đoạn sát nhất làm phương án dự phòng, đỡ tốn token và đỡ kéo câu trả lời sang bài khác.
         other_segments = other_segments[: settings.rag_other_lessons_top_k]
 

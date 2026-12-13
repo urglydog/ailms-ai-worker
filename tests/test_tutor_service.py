@@ -156,7 +156,7 @@ _COURSE_LESSONS = [
 ]
 
 
-def _course_patches(*, current_segments, other_segments, generate, embed=None, lessons=None):
+def _course_patches(*, current_segments, other_segments, generate, embed=None, lessons=None, neighbors=()):
     """Gom cac patch chung cua nhanh `answer()` (tim xuyen khoa) cho gon."""
     return [
         patch("app.http.backend_client.get_course_lessons", AsyncMock(return_value=lessons or _COURSE_LESSONS)),
@@ -165,6 +165,7 @@ def _course_patches(*, current_segments, other_segments, generate, embed=None, l
         patch("app.providers.supabase_vector.match_segments", AsyncMock(return_value=current_segments)),
         patch("app.providers.supabase_vector.match_segments_by_lessons", AsyncMock(return_value=other_segments)),
         patch("app.providers.gemini.generate_conversation", generate),
+        patch("app.providers.supabase_vector.get_segments_by_ids", AsyncMock(return_value=list(neighbors))),
     ]
 
 
@@ -463,3 +464,42 @@ async def test_generation_uses_configured_thinking_level_and_output_cap():
         await _run_answer(patches, 9, 22, "Cau hoi")
     assert generate_mock.await_args.kwargs["thinking_level"] is None
     assert generate_mock.await_args.kwargs["max_output_tokens"] is None
+
+
+def _numbered(i, text="cau"):
+    return MatchedSegment(segment_id=i, lesson_id=22, content=f"{text}{i}", start_sec=i * 4.0, end_sec=i * 4.0 + 4, similarity=0.8)
+
+
+async def test_each_hit_carries_its_neighbors_once():
+    """Câu tìm được đi kèm 2 câu trước và 4 câu sau; hai đoạn gần nhau không lặp câu; số đoạn và mốc không đổi."""
+    get = AsyncMock(side_effect=lambda _lesson, ids: [_numbered(i) for i in reversed(ids)])
+    with patch("app.providers.supabase_vector.get_segments_by_ids", get):
+        out = await tutor_service._with_neighbors(22, [_numbered(10), _numbered(13)])
+    assert [s.start_sec for s in out] == [40.0, 52.0]
+    assert [s.content for s in out] == ["cau8 cau9 cau10 cau11", "cau12 cau13 cau14 cau15 cau16 cau17"]
+
+
+async def test_neighbor_lookup_failure_keeps_hits():
+    hits = [_numbered(10)]
+    with patch("app.providers.supabase_vector.get_segments_by_ids", AsyncMock(side_effect=RuntimeError("down"))):
+        assert await tutor_service._with_neighbors(22, hits) == hits
+
+
+async def test_neighbors_reach_the_prompt():
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    patches = _course_patches(current_segments=[_numbered(10)], other_segments=[], generate=generate_mock, neighbors=[_numbered(11)])
+    await _run_answer(patches, 9, 22, "Hoi")
+    assert "- [22|00:40] cau10 cau11" in generate_mock.await_args.args[0][-1]["parts"][0]["text"]
+
+
+async def test_weak_match_in_open_lesson_is_used_but_does_not_trim_other_lessons():
+    """Bài đang mở dùng ngưỡng thấp hơn; khớp yếu thì vẫn giữ đủ đoạn của bài khác làm phương án dự phòng."""
+    from dataclasses import replace
+
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    others = [replace(_numbered(i, "khac"), lesson_id=21) for i in range(5)]
+    patches = _course_patches(current_segments=[replace(_numbered(10), similarity=0.63)], other_segments=others, generate=generate_mock)
+    _, mocks = await _run_answer(patches, 9, 22, "Hoi")
+    assert mocks[3].await_args.kwargs["min_similarity"] == 0.6
+    prompt = generate_mock.await_args.args[0][-1]["parts"][0]["text"]
+    assert "[22|00:40]" in prompt and prompt.count("[21|") == 5

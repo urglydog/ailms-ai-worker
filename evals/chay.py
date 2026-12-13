@@ -38,7 +38,8 @@ _VN = timezone(timedelta(hours=7))
 #: Chỉ chép các cấu hình này vào manifest. KHÔNG chép cả `settings` vì có khóa API.
 _CONFIG_KEYS = (
     "gemini_model", "gemini_embedding_model", "tutor_thinking_level", "discovery_thinking_level", "material_thinking_level",
-    "dubbing_thinking_level", "rag_min_similarity", "rag_top_k", "rag_keyword_top_k", "discovery_min_similarity",
+    "dubbing_thinking_level", "rag_min_similarity", "rag_current_lesson_min_similarity", "rag_neighbors_before",
+    "rag_neighbors_after", "rag_top_k", "rag_keyword_top_k", "discovery_min_similarity",
     "discovery_similarity_top_k", "discovery_candidate_pool_size", "groq_asr_model",
 )
 _COT_BAI = [

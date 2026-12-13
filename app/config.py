@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # BR-TUTOR-04: ngưỡng cosine similarity tối thiểu — giá trị cụ thể bị mất khi
     # convert DOCX→Markdown (TODO(doc) trong business-rules.md), tạm dùng 0.7.
     rag_min_similarity: float = 0.7
+    # Ngưỡng riêng cho bài đang mở: câu hỏi tiếng Việt so với lời giảng tiếng Anh thường chỉ khớp 0.63-0.69 dù đúng đoạn (đo 13/12/2026).
+    # Đoạn khớp thấp không gây trả lời sai nguồn vì model tự xét ngữ cảnh có thật sự chứa câu trả lời không.
+    rag_current_lesson_min_similarity: float = 0.6
 
     # ── UC49 nâng cấp — Hybrid semantic search cho Course Discovery ─────────
     # Test thực tế (25/09/2026, sau khi gỡ ivfflat index gây lỗi ở quy mô catalog nhỏ —
@@ -84,6 +87,8 @@ class Settings(BaseSettings):
     max_retry: int = 3               # BR-CHUNK-04: retry tối đa 3 lần
     rag_top_k: int = 5               # BR-TUTOR-04: tối đa 5 đoạn transcript
     rag_keyword_top_k: int = 2        # trong số rag_top_k đoạn, tối đa bấy nhiêu đoạn tìm bằng từ khóa (0 = tắt)
+    rag_neighbors_before: int = 2     # kèm mỗi đoạn tìm được: số câu liền trước và liền sau (0 = tắt)
+    rag_neighbors_after: int = 4
     rag_other_lessons_top_k: int = 3  # đoạn lấy thêm từ các bài khác khi bài đang mở đã có ngữ cảnh
     llm_format_retry: int = 2        # BR-MAT-06: gọi lại LLM tối đa 2 lần khi sai định dạng
 
