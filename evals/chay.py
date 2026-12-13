@@ -17,6 +17,7 @@ import asyncio
 import csv
 import hashlib
 import json
+import math
 import re
 import statistics
 import tempfile
@@ -24,10 +25,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app import audio_utils, usage
+from app import audio_utils, media, usage
 from app.api import discovery
 from app.config import settings
 from app.models import Segment
+from app.providers.base import ProviderRateLimited
 from app.providers import groq_asr
 from app.services import dubbing_service, translation, tutor_service
 from app.tasks import material
@@ -122,8 +124,23 @@ async def _hoc_lieu(row: dict, _ra: Path) -> dict:
 
 
 async def _nghe_lai(mp3: Path) -> str | None:
+    """Cắt từng phút: gửi cả đoạn dài thì Groq trả về tiếng Việt bị rụng chữ có dấu (đo 13/12/2026)."""
+    out: list[str] = []
     try:
-        return " ".join(s.text for s in (await groq_asr.transcribe(str(mp3))).segments)
+        length = await media.probe_duration_sec(mp3)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, start in enumerate(range(0, math.ceil(length), 60)):
+                doan = Path(tmp) / f"{i}.mp3"
+                await audio_utils.extract_range(mp3, start, min(start + 60, length), doan)
+                for lan in range(6):
+                    try:
+                        out += [s.text for s in (await groq_asr.transcribe(str(doan))).segments]
+                        break
+                    except ProviderRateLimited:  # gói miễn phí giới hạn số lượt mỗi phút
+                        if lan == 5:
+                            raise
+                        await asyncio.sleep(20)
+        return " ".join(out)
     except Exception as exc:  # phép đo thêm: lỗi thì vẫn giữ các số khác
         print(f"Khong nghe lai duoc {mp3.name}: {type(exc).__name__}")
         return None
