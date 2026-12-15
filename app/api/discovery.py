@@ -71,6 +71,7 @@ You must extract the parameters (categorySlug, level, priceType, keyword) from t
 - level can be BEGINNER, INTERMEDIATE, ADVANCED.
 - priceType can be FREE, PAID.
 - keyword: MUST be a concise search term derived from the user's intent. For example, if the user wants to "build a website", use keywords like "web", "html", or "css". If they want to learn "english", use "tiếng anh" or "english". DO NOT use long phrases as keywords.
+- keywordEn: the same search intent as 1-4 short English words (e.g. "data analysis", "python", "english conversation"), ALWAYS provided, even when the user writes Vietnamese. Most course titles are in English, so this is used to match them.
 - minPrice / maxPrice: price limits in VND, ONLY if the user states one (e.g. "dưới 100k" -> maxPrice 100000, "từ 200k đến 500k" -> minPrice 200000, maxPrice 500000). Omit otherwise.
 """
 
@@ -132,6 +133,10 @@ def _build_search_tool(categories: list[dict]) -> dict:
                         "keyword": {
                             "type": "STRING",
                             "description": "Search keyword for title or description. Extract this carefully from the user's implicit or explicit intent."
+                        },
+                        "keywordEn": {
+                            "type": "STRING",
+                            "description": "The same search intent as 1-4 short English words, even when the user writes another language (e.g. 'data analysis')."
                         }
                     }
                 }
@@ -211,26 +216,33 @@ async def chat(request: DiscoveryChatRequest) -> DiscoveryChatResponse:
                     price_type=price_type, min_price=min_price, max_price=max_price)
             ]
 
+            # Có cụm tiếng Anh: vector tính từ cụm đó và chọn theo điểm tương đối (xem discovery_ranking). Không có: giữ cách cũ.
+            keyword_en = " ".join(str(args.get("keywordEn") or "").split())[:120]
+            relative = bool(keyword_en)
             similarity_by_id: dict[int, float] = {}
             if filtered:
                 try:
-                    query_vector = await gemini.embed_content(user_message)
+                    query_vector = await gemini.embed_content(keyword_en or user_message)
                     matches = await supabase_vector.match_courses_by_ids(
-                        course_ids=[c["id"] for c in filtered], query_embedding=query_vector)
+                        course_ids=[c["id"] for c in filtered], query_embedding=query_vector,
+                        **({"limit": settings.discovery_relative_top_k, "min_similarity": settings.discovery_title_floor} if relative else {}))
                     similarity_by_id = {int(m.course_id): m.similarity for m in matches}
                 except Exception as exc:
-                    # Lỗi kho tìm kiếm không được làm hỏng cả câu trả lời: vẫn xếp được theo từ khóa trùng tên khóa.
                     log.warning("Tim ngu nghia that bai, chi xep theo tu khoa: %s", type(exc).__name__)
 
-            tokens = discovery_ranking.specific_tokens(
-                discovery_ranking.keyword_tokens(args.get("keyword"), user_message), [c["title"] for c in content])
+            titles = [c["title"] for c in content]
+            tokens = discovery_ranking.specific_tokens(discovery_ranking.keyword_tokens(args.get("keyword"), user_message), titles)
+            tokens_en = discovery_ranking.specific_tokens(discovery_ranking.keyword_tokens(keyword_en, None), titles) if relative else []
             candidates = [
                 discovery_ranking.Candidate(c["id"], c["title"], float(c.get("avgRating") or 0), similarity_by_id.get(c["id"]))
                 for c in filtered
             ]
             browse_pool = [cand for cand, c in zip(candidates, filtered) if not category or c.get("categorySlug") == category]
             selection = discovery_ranking.select_courses(
-                candidates, tokens, min_similarity=settings.discovery_min_similarity, browse_pool=browse_pool)
+                candidates, tokens, browse_pool=browse_pool, extra_tokens=tokens_en,
+                min_similarity=settings.discovery_vector_floor if relative else settings.discovery_min_similarity,
+                margin=settings.discovery_margin if relative else None,
+                title_floor=settings.discovery_title_floor if relative else None)
 
             raw_by_id = {c["id"]: c for c in filtered}
             courses = []
@@ -251,8 +263,9 @@ async def chat(request: DiscoveryChatRequest) -> DiscoveryChatResponse:
                     rating=float(c.get("avgRating", 0)),
                     level_label=c.get("level", "ALL")
                 ))
-            log.info("Discovery: pool=%d sau_loc=%d tu_khoa=%d tra=%d chat_luong=%s",
-                     len(content), len(filtered), len(tokens), len(courses), selection.quality)
+            log.info("Discovery: pool=%d sau_loc=%d tu_khoa=%d tu_khoa_en=%d tra=%d chat_luong=%s cach=%s",
+                     len(content), len(filtered), len(tokens), len(tokens_en), len(courses), selection.quality,
+                     "tuong_doi" if relative else "cu")
 
             # Bước 2: Sinh câu trả lời dựa trên kết quả thật
             # Tóm tắt tối đa 3 khóa học (Defense-in-Depth chống DoW qua prompt injection — xem
