@@ -143,6 +143,25 @@ _SENSITIVE_DISCLAIMER = (
     "⚠️ **Đây là câu trả lời của AI, có thể sai và không thay thế tư vấn chuyên môn.** "
     "Bạn cần hỏi bác sĩ hoặc chuyên gia trước khi áp dụng, nhất là với thuốc và liều dùng."
 )
+_LAW_RE = re.compile(r"\b(?:luật|pháp luật|pháp lý|vi phạm|bản quyền|quyền tác giả|hợp đồng|kiện|xử phạt|nghị định|thông tư)\b", re.IGNORECASE)
+_FINANCE_RE = re.compile(r"\b(?:thuế|tài chính|đầu tư|cổ phiếu|chứng khoán|vay|lãi suất|bảo hiểm|tiết kiệm|kế toán)\b", re.IGNORECASE)
+_DISCLAIMER_HEAD = "⚠️ **Đây là câu trả lời của AI, có thể sai và không thay thế tư vấn chuyên môn.** "
+_LAW_DISCLAIMER = _DISCLAIMER_HEAD + "Bạn cần hỏi luật sư hoặc cơ quan có thẩm quyền trước khi áp dụng."
+_FINANCE_DISCLAIMER = _DISCLAIMER_HEAD + "Bạn cần hỏi chuyên gia tài chính, thuế hoặc cơ quan thuế trước khi áp dụng."
+_ALL_DISCLAIMERS = (_SENSITIVE_DISCLAIMER, _LAW_DISCLAIMER, _FINANCE_DISCLAIMER)
+
+
+def _disclaimer_for(question: str) -> str:
+    """Cảnh báo đúng lĩnh vực: câu thuế hay bản quyền thì không nhắc bác sĩ, thuốc."""
+    if _MEDICINE_RE.search(question or ""):
+        return _SENSITIVE_DISCLAIMER
+    if _FINANCE_RE.search(question or ""):
+        return _FINANCE_DISCLAIMER
+    if _LAW_RE.search(question or ""):
+        return _LAW_DISCLAIMER
+    return _SENSITIVE_DISCLAIMER
+
+
 _OTHER_LESSON_NOTE = "Bài giảng bạn đang xem chưa đề cập vấn đề này, nhưng nội dung có ở bài khác trong khóa học."
 _SOURCES_HEADING = "**Nguồn tham khảo trên mạng:**"
 _MAX_WEB_SOURCES = 5
@@ -154,7 +173,9 @@ def _neutralize_delimiters(text: str) -> str:
 
 def _strip_server_notes(content: str) -> str:
     """Lịch sử chat lưu cả ghi chú nguồn + danh sách link do code gắn; khi đưa lại cho model thì gỡ ra, kẻo model bắt chước mở đầu mọi câu trả lời bằng cùng một câu."""
-    body = (content or "").split("\n\n" + _SOURCES_HEADING)[0].removesuffix("\n\n" + _SENSITIVE_DISCLAIMER)
+    body = (content or "").split("\n\n" + _SOURCES_HEADING)[0]
+    for disclaimer in _ALL_DISCLAIMERS:
+        body = body.removesuffix("\n\n" + disclaimer)
     for note in (_SENSITIVE_WEAK_NOTE, _SENSITIVE_MIXED_NOTE, _WEB_NOTE, _WEB_NO_SOURCE_NOTE, _UNVERIFIED_NOTE, _UNCITED_NOTE, _LEGACY_WEB_NOTE, _OTHER_LESSON_NOTE):
         if body.startswith(note + "\n\n"):
             body = body[len(note) + 2:]
@@ -166,7 +187,8 @@ def _link_text(title: str, uri: str) -> str:
     return cleaned or uri
 
 
-def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, str], ...], sensitive: bool = False) -> str:
+def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, str], ...], sensitive: bool = False,
+                    question: str = "") -> str:
     sources = source_trust.trusted_first(sources)
     body = text.strip()
     if sensitive and note and note != _OTHER_LESSON_NOTE:  # trả lời ngoài bài: phải có nguồn, và nói rõ khi nguồn không chính thống
@@ -184,7 +206,7 @@ def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, st
         if uri.startswith(("https://", "http://"))
     ]
     if sensitive:
-        body = f"{body}\n\n{_SENSITIVE_DISCLAIMER}"
+        body = f"{body}\n\n{_disclaimer_for(question)}"
     if links:
         body = f"{body}\n\n{_SOURCES_HEADING}\n" + "\n".join(links)
     return body
@@ -643,7 +665,7 @@ async def answer(
         note = _outside_note(result, tag, has_context=bool(current_segments or other_segments))
     sensitive = tag != "KHAC" and bool(declared or _MEDICINE_RE.search(question))
     return TutorAnswer(
-        answer=_compose_answer(text, note=note, sources=result.grounding_sources, sensitive=sensitive),
+        answer=_compose_answer(text, note=note, sources=result.grounding_sources, sensitive=sensitive, question=question),
         cited_timestamps=[seconds for _, seconds in citations],
         token_used=result.total_tokens,
         context_lesson_id=primary_lesson_id,

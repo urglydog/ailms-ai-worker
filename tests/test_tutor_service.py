@@ -575,3 +575,14 @@ def test_trusted_domains(domain, ok):
 async def test_sensitive_question_reminds_model_to_search():
     assert tutor_service._SEARCH_REMINDER in (await _ask("ok", question="Tiêm vắc xin này có tác dụng phụ gì?"))[1]
     assert tutor_service._SEARCH_REMINDER not in (await _ask("ok", question="Docker là gì?"))[1]
+
+
+def test_disclaimer_matches_field():
+    t = tutor_service
+    assert t._disclaimer_for("Liều thuốc HP bao nhiêu?") == t._SENSITIVE_DISCLAIMER
+    assert t._disclaimer_for("Làm SEO tự do đóng thuế thế nào?") == t._FINANCE_DISCLAIMER
+    assert t._disclaimer_for("Copy bài có vi phạm bản quyền không?") == t._LAW_DISCLAIMER
+    assert "bác sĩ" not in t._LAW_DISCLAIMER and "bác sĩ" not in t._FINANCE_DISCLAIMER
+    for d in t._ALL_DISCLAIMERS:
+        assert t._strip_server_notes("Tra loi\n\n" + d) == "Tra loi"
+
