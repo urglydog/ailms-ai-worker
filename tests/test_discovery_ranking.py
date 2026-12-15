@@ -99,3 +99,58 @@ def test_mot_chu_chung_chung_khong_du_keo_khoa_lac_de():
     # "học lái máy bay trực thăng": chữ 'máy' trùng 'máy tính' nhưng chỉ 1 trên nhiều từ khóa.
     tokens = dr.keyword_tokens("lái máy bay trực thăng", "học lái máy bay trực thăng")
     assert dr.select_courses(cands, tokens, min_similarity=MIN_SIM).course_ids == []
+
+
+# ── Chế độ tương đối (15/12/2026): điểm vector tính từ cụm tiếng Anh, giữ khóa theo độ lệch so với khóa cao nhất ──
+FLOOR, TITLE_FLOOR, MARGIN = 0.58, 0.52, 0.06
+
+
+def _rel(cands, tokens=None, extra=None):
+    return dr.select_courses(
+        cands, tokens or [], extra_tokens=extra, min_similarity=FLOOR, margin=MARGIN, title_floor=TITLE_FLOOR,
+    )
+
+
+def test_tuong_doi_chi_giu_khoa_sat_diem_cao_nhat():
+    # "SQL cơ bản": hai khóa SQL đúng đứng đầu, các khóa còn lại thấp hơn 0,06 nên không được kéo vào cho đủ 6.
+    cands = [
+        Candidate(365, "SQL for Beginners with MySQL", 4.0, 0.71), Candidate(465, "CS50: Databases with SQL", 4.0, 0.68),
+        Candidate(566, "R for Data Analysts", 4.0, 0.62), Candidate(364, "Complete MongoDB Tutorial", 4.0, 0.61),
+        Candidate(491, "Excel 365 Basics for Work", 4.0, 0.61),
+    ]
+    assert _rel(cands).course_ids == [365, 465]
+
+
+def test_tuong_doi_khong_co_khoa_nao_tren_san_thi_rong():
+    # "lái máy bay trực thăng": điểm cao nhất 0,52 (tiếng Anh) chưa tới sàn 0,58, không có từ khóa trùng tên.
+    cands = [Candidate(i, f"Khóa {i}", 4.0, 0.50 + i / 1000) for i in range(10)]
+    assert _rel(cands, [("truc",), ("thang",)]).course_ids == []
+
+
+def test_tu_may_bay_khong_keo_khoa_may_tinh_vao():
+    # Bug thật 15/12: từ khóa "máy bay" trùng chữ "máy" của "Nền tảng khoa học máy tính"; nay phải trùng cả hai từ.
+    titles = ["Nền tảng khoa học máy tính", "Python for Data Beginners"] + [f"Khóa {i}" for i in range(30)]
+    tokens = dr.specific_tokens(dr.keyword_tokens("máy bay", "học lái máy bay trực thăng"), titles)
+    cands = [Candidate(i, t, 4.0, None) for i, t in enumerate(titles)]
+    assert dr.select_courses(cands, tokens, min_similarity=MIN_SIM).course_ids == []
+    assert _rel(cands, tokens).course_ids == []
+
+
+def test_tu_khoa_trung_ten_giu_khoa_du_diem_vector_thap():
+    # "phân tích số liệu bán hàng": khóa Excel/Power BI chỉ đạt 0,54 (dưới sàn 0,58) nhưng trùng cả "data" và "analysis" ở tên.
+    titles = ["Excel and Power BI Data Analysis Basics", "Advanced Data Analysis with Excel and Power BI", "Tiếng anh giao tiếp"] + [
+        f"Khóa {i}" for i in range(30)]
+    tokens_en = dr.specific_tokens(dr.keyword_tokens("data analysis", None), titles)
+    cands = [Candidate(0, titles[0], 4.0, 0.54), Candidate(1, titles[1], 4.0, 0.53), Candidate(2, titles[2], 4.0, 0.57)]
+    sel = _rel(cands, [], tokens_en)
+    assert sel.course_ids == [0, 1] and sel.quality == "exact"
+
+
+def test_tuong_doi_chi_vector_thap_hon_san_cao_thi_loai_dau_co_tu_khoa_khac():
+    # Khóa chỉ có điểm vector 0,57 (dưới sàn 0,58) và không trùng tên: bị loại, dù là khóa cao nhất.
+    cands = [Candidate(1, "Tiếng anh giao tiếp", 4.0, 0.57), Candidate(2, "Khóa khác", 4.0, 0.50)]
+    assert _rel(cands, [("japanese",)]).course_ids == []
+
+
+def test_need_theo_so_tu_khoa():
+    assert [dr._need(n) for n in (1, 2, 3, 4, 5)] == [1, 2, 2, 3, 3]

@@ -5,6 +5,14 @@ Vấn đề cũ (đo trên server 13/12/2026):
   "có khóa tiếng Anh nào không" ra hàng chục khóa không liên quan, trong khi chữ trả lời nói "không có".
 - Xếp hạng chỉ bằng điểm vector nên "học python cho người mới" xếp "Lập trình hướng đối tượng" trên "Python for Data Beginners".
 
+Vấn đề thứ hai (đo trên server 15/12/2026, 60 lượt trước sửa và 60 lượt sau sửa):
+- Câu hỏi tiếng Việt so với 7 khóa viết tiếng Việt (mã 1, 3, 11, 12, 13, 24, 92) luôn cho điểm cao hơn so với 250 khóa tiếng Anh chỉ vì cùng ngôn ngữ,
+  nên các khóa này lọt vào mọi kết quả ("lái trực thăng" ra "Tiếng anh giao tiếp"), còn câu nói vòng tới khóa tiếng Anh ("phân tích số liệu bán hàng")
+  có điểm thấp hơn ngưỡng cứng 0,65 nên không ra khóa nào.
+- Từ khóa "máy" (máy bay) trùng chữ "máy" trong "Nền tảng khoa học máy tính": quy tắc chỉ-trùng-tên cũ chỉ cần trùng một nửa số từ.
+Cách sửa: AI nêu thêm cụm tiếng Anh ngắn (`keywordEn`) để tạo vector và khớp tên; điểm tính tương đối với khóa cao nhất của câu hỏi (độ lệch `margin`),
+có hai sàn: sàn cao cho khóa chỉ có điểm vector, sàn thấp cho khóa có từ khóa trùng tên; khóa trùng tên đủ từ thì luôn được giữ.
+
 Cách làm: điểm = điểm vector (nếu có) + thưởng khi từ khóa ĐẶC TRƯNG trùng tên khóa. Từ khóa quá phổ biến trong danh mục
 (vd "beginners") bị bỏ để không kéo cả danh mục vào. Chỉ trả tối đa `limit` khóa. Không có khóa nào đạt thì trả rỗng,
 trừ khi người dùng chỉ lọc (không nêu chủ đề): khi đó lấy khóa đánh giá cao nhất qua bộ lọc.
@@ -98,27 +106,60 @@ class Selection:
     quality: str
 
 
+def _need(token_count: int) -> int:
+    """Số từ khóa tối thiểu phải trùng tên khóa khi khóa KHÔNG có điểm vector: nêu 1–2 từ thì phải trùng hết (một chữ "máy"
+    không đủ kéo "máy tính" vào câu hỏi "máy bay"); nêu nhiều hơn thì trùng ít nhất 60%."""
+    if token_count <= 2:
+        return max(1, token_count)
+    return -(-token_count * 3 // 5)
+
+
+def _lexical(title: str, token_sets: list[list[Token]]) -> tuple[int, bool]:
+    """(số từ khóa trùng nhiều nhất, có bộ từ khóa nào trùng đủ yêu cầu không) trên mọi bộ từ khóa (tiếng Việt, tiếng Anh)."""
+    best, enough = 0, False
+    for tokens in token_sets:
+        if not tokens:
+            continue
+        hits = _title_hits(title, tokens)
+        best = max(best, hits)
+        enough = enough or hits >= _need(len(tokens))
+    return best, enough
+
+
 def select_courses(
     candidates: list[Candidate], tokens: list[Token], *, min_similarity: float, limit: int = MAX_CARDS,
-    browse_pool: list[Candidate] | None = None,
+    browse_pool: list[Candidate] | None = None, extra_tokens: list[Token] | None = None,
+    margin: float | None = None, title_floor: float | None = None,
 ) -> Selection:
-    """`candidates`: khóa đã qua bộ lọc cứng (giá, trình độ), kèm điểm vector nếu có (đã đạt ngưỡng).
-    `tokens`: kết quả `specific_tokens`. `browse_pool`: dùng khi `tokens` rỗng và người dùng chỉ lọc."""
+    """`candidates`: khóa đã qua bộ lọc cứng (giá, trình độ), kèm điểm vector nếu có. `tokens` (và `extra_tokens`, vd từ khóa tiếng Anh):
+    kết quả `specific_tokens`. `browse_pool`: dùng khi không có từ khóa và người dùng chỉ lọc.
+
+    Hai chế độ:
+    - `margin is None` (cũ, khi AI không nêu cụm tiếng Anh): điểm vector đã được lọc bằng ngưỡng cứng `min_similarity` ở máy chủ vector.
+    - `margin` có giá trị (mới): `min_similarity` là sàn cho khóa CHỈ có điểm vector; `title_floor` là sàn thấp hơn cho khóa có từ khóa trùng tên;
+      và khóa chỉ được giữ nếu điểm không thấp hơn khóa cao nhất quá `margin`. Khóa trùng tên đủ từ khóa luôn được giữ."""
+    token_sets = [t for t in (tokens, extra_tokens or []) if t]
+    relative = margin is not None
+    top = max((c.similarity for c in candidates if c.similarity is not None), default=None)
     scored: list[tuple[float, float, int, bool]] = []
-    # Khóa chỉ trùng tên (không có điểm vector) phải trùng ít nhất nửa số từ khóa, để một chữ chung chung
-    # ("máy", "tiếng") không đủ kéo khóa lạc đề vào.
-    need = max(1, (len(tokens) + 1) // 2)
     for c in candidates:
-        hits = _title_hits(c.title, tokens) if tokens else 0
-        if c.similarity is None and hits < need:
-            continue
-        base = c.similarity if c.similarity is not None else min_similarity
+        hits, enough = _lexical(c.title, token_sets)
+        if relative:
+            floor = (title_floor if title_floor is not None else min_similarity) if hits > 0 else min_similarity
+            by_vector = c.similarity is not None and c.similarity >= floor and top is not None and c.similarity >= top - margin
+            if not (enough or by_vector):
+                continue
+            base = c.similarity if c.similarity is not None else min_similarity
+        else:
+            if c.similarity is None and not enough:
+                continue
+            base = c.similarity if c.similarity is not None else min_similarity
         scored.append((base + min(TITLE_BONUS * hits, TITLE_BONUS_CAP), c.rating, c.course_id, hits > 0))
     if scored:
         scored.sort(key=lambda s: (-s[0], -s[1], s[2]))
-        top = scored[:limit]
-        return Selection([s[2] for s in top], "exact" if any(s[3] for s in top) else "near")
-    if not tokens and browse_pool:
+        top_n = scored[:limit]
+        return Selection([s[2] for s in top_n], "exact" if any(s[3] for s in top_n) else "near")
+    if not token_sets and browse_pool:
         best = sorted(browse_pool, key=lambda c: (-c.rating, c.course_id))[:limit]
         return Selection([c.course_id for c in best], "browse")
     return Selection([], "near")

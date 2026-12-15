@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     # khóa KHÔNG liên quan vẫn có similarity nền ~0.55-0.63 (do model embedding cho văn
     # bản tiếng Việt ngắn), nên 0.5 quá lỏng, gần như không lọc được gì. 0.65 tách rõ 2 nhóm.
     discovery_min_similarity: float = 0.65
+    # 15/12/2026: khi AI nêu cụm tiếng Anh (`keywordEn`), vector tính từ cụm đó và chọn khóa theo điểm TƯƠNG ĐỐI (xem discovery_ranking).
+    discovery_vector_floor: float = 0.58   # sàn cho khóa chỉ có điểm vector
+    discovery_title_floor: float = 0.52    # sàn thấp hơn cho khóa có từ khóa trùng tên
+    discovery_margin: float = 0.06         # chỉ giữ khóa có điểm không thấp hơn khóa cao nhất quá mức này
+    discovery_relative_top_k: int = 40     # số khóa lấy về từ kho vector để so điểm tương đối
     discovery_similarity_top_k: int = 6
     # Kích thước pool ứng viên lấy từ BE (đã lọc category/level/priceType) để
     # rerank bằng similarity — đủ dùng ở quy mô catalog hiện tại.
