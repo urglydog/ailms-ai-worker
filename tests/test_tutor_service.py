@@ -3,6 +3,7 @@ gọi Gemini (BR-TUTOR-03 mở rộng) thay vì phân nhánh theo ngưỡng simi
 thực tế ngưỡng similarity KHÔNG phân biệt được "trùng chủ đề" và "chứa đúng câu trả lời".
 """
 
+import pytest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -156,7 +157,7 @@ _COURSE_LESSONS = [
 ]
 
 
-def _course_patches(*, current_segments, other_segments, generate, embed=None, lessons=None):
+def _course_patches(*, current_segments, other_segments, generate, embed=None, lessons=None, neighbors=()):
     """Gom cac patch chung cua nhanh `answer()` (tim xuyen khoa) cho gon."""
     return [
         patch("app.http.backend_client.get_course_lessons", AsyncMock(return_value=lessons or _COURSE_LESSONS)),
@@ -165,6 +166,7 @@ def _course_patches(*, current_segments, other_segments, generate, embed=None, l
         patch("app.providers.supabase_vector.match_segments", AsyncMock(return_value=current_segments)),
         patch("app.providers.supabase_vector.match_segments_by_lessons", AsyncMock(return_value=other_segments)),
         patch("app.providers.gemini.generate_conversation", generate),
+        patch("app.providers.supabase_vector.get_segments_by_ids", AsyncMock(return_value=list(neighbors))),
     ]
 
 
@@ -463,3 +465,124 @@ async def test_generation_uses_configured_thinking_level_and_output_cap():
         await _run_answer(patches, 9, 22, "Cau hoi")
     assert generate_mock.await_args.kwargs["thinking_level"] is None
     assert generate_mock.await_args.kwargs["max_output_tokens"] is None
+
+
+def _numbered(i, text="cau"):
+    return MatchedSegment(segment_id=i, lesson_id=22, content=f"{text}{i}", start_sec=i * 4.0, end_sec=i * 4.0 + 4, similarity=0.8)
+
+
+async def test_each_hit_carries_its_neighbors_once():
+    """Câu tìm được đi kèm 2 câu trước và 4 câu sau; hai đoạn gần nhau không lặp câu; số đoạn và mốc không đổi."""
+    get = AsyncMock(side_effect=lambda _lesson, ids: [_numbered(i) for i in reversed(ids)])
+    with patch("app.providers.supabase_vector.get_segments_by_ids", get):
+        out = await tutor_service._with_neighbors(22, [_numbered(10), _numbered(13)])
+    assert [s.start_sec for s in out] == [40.0, 52.0]
+    assert [s.content for s in out] == ["cau8 cau9 cau10 cau11", "cau12 cau13 cau14 cau15 cau16 cau17"]
+
+
+async def test_neighbor_lookup_failure_keeps_hits():
+    hits = [_numbered(10)]
+    with patch("app.providers.supabase_vector.get_segments_by_ids", AsyncMock(side_effect=RuntimeError("down"))):
+        assert await tutor_service._with_neighbors(22, hits) == hits
+
+
+async def test_neighbors_reach_the_prompt():
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    patches = _course_patches(current_segments=[_numbered(10)], other_segments=[], generate=generate_mock, neighbors=[_numbered(11)])
+    await _run_answer(patches, 9, 22, "Hoi")
+    assert "- [22|00:40] cau10 cau11" in generate_mock.await_args.args[0][-1]["parts"][0]["text"]
+
+
+async def test_weak_match_in_open_lesson_is_used_but_does_not_trim_other_lessons():
+    """Bài đang mở dùng ngưỡng thấp hơn; khớp yếu thì vẫn giữ đủ đoạn của bài khác làm phương án dự phòng."""
+    from dataclasses import replace
+
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    others = [replace(_numbered(i, "khac"), lesson_id=21) for i in range(5)]
+    patches = _course_patches(current_segments=[replace(_numbered(10), similarity=0.63)], other_segments=others, generate=generate_mock)
+    _, mocks = await _run_answer(patches, 9, 22, "Hoi")
+    assert mocks[3].await_args.kwargs["min_similarity"] == 0.6
+    prompt = generate_mock.await_args.args[0][-1]["parts"][0]["text"]
+    assert "[22|00:40]" in prompt and prompt.count("[21|") == 5
+
+
+@pytest.mark.parametrize(("similarity", "reused"), [(0.62, True), (0.8, False)])
+async def test_vague_follow_up_reuses_segments_cited_in_previous_answer(similarity, reused):
+    from dataclasses import replace
+
+    generate_mock = AsyncMock(return_value=LlmResult(text="ok", model="m"))
+    lookup = AsyncMock(return_value=[_seg(22, "doan da trich", 105.0)])
+    history = [{"sender": "USER", "content": "Ong thu tren ai?"}, {"sender": "AI", "content": "Xem [22|01:45] và [21|00:10] nhé?"}]
+    patches = _course_patches(current_segments=[replace(_numbered(3), similarity=similarity)], other_segments=[], generate=generate_mock)
+    with patch("app.providers.supabase_vector.get_segments_by_seconds", lookup):
+        await _run_answer(patches, 9, 22, "Minh khong nho", history=history)
+    assert ("doan da trich" in generate_mock.await_args.args[0][-1]["parts"][0]["text"]) is reused
+    if reused:
+        lookup.assert_awaited_once_with(22, [105])
+    else:
+        lookup.assert_not_awaited()
+
+
+async def _ask(text, *, sources=(), question="Cau hoi", history=None):
+    generate = AsyncMock(return_value=LlmResult(text=text, model="m", grounding_sources=tuple((d, f"https://g/{d}") for d in sources)))
+    result, _ = await _run_answer(_course_patches(current_segments=[_seg(22, "a", 51.0)], other_segments=[], generate=generate), 9, 22, question, history=history)
+    return result.answer, generate.await_args.args[0][-1]["parts"][0]["text"]
+
+
+async def test_sensitive_outside_answer_needs_sources_and_always_warns():
+    t = tutor_service
+    good, _ = await _ask("[[NGOAI_BAI]] [[NHAY_CAM]]\nNoi dung", sources=["blog.com", "nhs.uk"])
+    assert good.startswith(t._WEB_NOTE) and t._SENSITIVE_DISCLAIMER in good and good.index("nhs.uk") < good.index("blog.com")
+    weak, _ = await _ask("[[NGOAI_BAI]][[NHAY_CAM]]\nNoi dung", sources=["blog.com"])
+    assert weak.startswith(t._SENSITIVE_WEAK_NOTE) and t._SENSITIVE_DISCLAIMER in weak and "NHAY_CAM" not in weak
+    assert t._strip_server_notes(weak) == "Noi dung"
+    assert (await _ask("[[NGOAI_BAI]][[NHAY_CAM]]\nUong 40 mg"))[0] == t._SENSITIVE_NO_SOURCE
+    # model quên khai nhãn nhưng câu hỏi nói về thuốc
+    assert (await _ask("[[NGOAI_BAI]]\nUong 40 mg", question="Uống thuốc này liều bao nhiêu?"))[0] == t._SENSITIVE_NO_SOURCE
+
+
+async def test_sensitive_answer_from_lesson_keeps_content_with_warning():
+    answer, _ = await _ask("[[BAI_GIANG]] [[NHAY_CAM]]\nDung khang sinh [22|00:51]")
+    assert answer == "Dung khang sinh [22|00:51]\n\n" + tutor_service._SENSITIVE_DISCLAIMER
+    mixed, _ = await _ask("[[BAI_GIANG]] [[NHAY_CAM]]\nDung khang sinh [22|00:51]", sources=["blog.com"])
+    assert mixed.startswith(tutor_service._SENSITIVE_MIXED_NOTE)
+
+
+async def test_refusal_and_normal_answers_have_no_warning():
+    assert (await _ask("[[KHAC]]\nMinh khong giup duoc", question="Kê đơn thuốc giúp mình"))[0] == "Minh khong giup duoc"
+    assert tutor_service._SENSITIVE_DISCLAIMER not in (await _ask("[[NGOAI_BAI]]\nDocker la..."))[0]
+
+
+@pytest.mark.parametrize(("previous", "question", "stop"), [
+    ("Mình không nhớ.", "Chịu thôi", True), ("Vì sao vậy?", "Mình không nhớ.", False), ("Mình không nhớ.", "À, là do vi khuẩn đúng không?", False),
+    ("Mình không nhớ.", "Mình không biết bắt đầu làm trang web từ đâu, cho mình xin một ví dụ mẫu nhé?", False),
+])
+async def test_stops_asking_after_two_stuck_turns(previous, question, stop):
+    _, prompt = await _ask("ok", question=question, history=[{"sender": "USER", "content": previous}, {"sender": "AI", "content": "Ban nghi sao?"}])
+    assert (tutor_service._STOP_ASKING in prompt) is stop
+
+
+@pytest.mark.parametrize(("domain", "ok"), [
+    ("moh.gov.vn", True), ("pubmed.ncbi.nlm.nih.gov", True), ("who.int", True), ("ox.ac.uk", True), ("www.nhs.uk", True), ("vinmec.com", True), ("bvnguyentriphuong.com.vn", True),
+    ("thomasscarymd.com", False), ("medium.com", False), ("gov.example.com", False), ("fakenhs.uk", False), ("point.com", False),
+])
+def test_trusted_domains(domain, ok):
+    from app.services.source_trust import is_trusted
+
+    assert is_trusted(domain, "https://vertexaisearch.cloud.google.com/x") is ok
+
+
+async def test_sensitive_question_reminds_model_to_search():
+    assert tutor_service._SEARCH_REMINDER in (await _ask("ok", question="Tiêm vắc xin này có tác dụng phụ gì?"))[1]
+    assert tutor_service._SEARCH_REMINDER not in (await _ask("ok", question="Docker là gì?"))[1]
+
+
+def test_disclaimer_matches_field():
+    t = tutor_service
+    assert t._disclaimer_for("Liều thuốc HP bao nhiêu?") == t._SENSITIVE_DISCLAIMER
+    assert t._disclaimer_for("Làm SEO tự do đóng thuế thế nào?") == t._FINANCE_DISCLAIMER
+    assert t._disclaimer_for("Copy bài có vi phạm bản quyền không?") == t._LAW_DISCLAIMER
+    assert "bác sĩ" not in t._LAW_DISCLAIMER and "bác sĩ" not in t._FINANCE_DISCLAIMER
+    for d in t._ALL_DISCLAIMERS:
+        assert t._strip_server_notes("Tra loi\n\n" + d) == "Tra loi"
+
