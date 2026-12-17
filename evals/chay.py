@@ -17,6 +17,7 @@ import asyncio
 import csv
 import hashlib
 import json
+import math
 import re
 import statistics
 import tempfile
@@ -24,10 +25,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from app import audio_utils, usage
+from app import audio_utils, media, usage
 from app.api import discovery
 from app.config import settings
 from app.models import Segment
+from app.providers.base import ProviderRateLimited
 from app.providers import groq_asr
 from app.services import dubbing_service, translation, tutor_service
 from app.tasks import material
@@ -36,7 +38,8 @@ _VN = timezone(timedelta(hours=7))
 #: Chỉ chép các cấu hình này vào manifest. KHÔNG chép cả `settings` vì có khóa API.
 _CONFIG_KEYS = (
     "gemini_model", "gemini_embedding_model", "tutor_thinking_level", "discovery_thinking_level", "material_thinking_level",
-    "dubbing_thinking_level", "rag_min_similarity", "rag_top_k", "rag_keyword_top_k", "discovery_min_similarity",
+    "dubbing_thinking_level", "rag_min_similarity", "rag_current_lesson_min_similarity", "rag_neighbors_before",
+    "rag_neighbors_after", "rag_top_k", "rag_keyword_top_k", "discovery_min_similarity",
     "discovery_similarity_top_k", "discovery_candidate_pool_size", "groq_asr_model",
 )
 _COT_BAI = [
@@ -46,6 +49,7 @@ _LEAK_LEN = 60
 _NOTES = {
     "web": tutor_service._WEB_NOTE, "kien_thuc_chung": tutor_service._UNVERIFIED_NOTE, "web_khong_nguon": tutor_service._WEB_NO_SOURCE_NOTE,
     "bai_khac": tutor_service._OTHER_LESSON_NOTE, "thieu_moc": tutor_service._UNCITED_NOTE,
+    "nhay_cam_nguon_yeu": tutor_service._SENSITIVE_WEAK_NOTE, "nhay_cam_khong_nguon": tutor_service._SENSITIVE_NO_SOURCE, "canh_bao": tutor_service._SENSITIVE_DISCLAIMER,
 }
 
 
@@ -81,7 +85,7 @@ async def _tutor(row: dict, _ra: Path) -> dict:
     return {
         "tra_loi": res.answer, "token": res.token_used,
         "moc": [[int(b), int(m) * 60 + int(s)] for b, m, s in tutor_service._LESSON_TIMESTAMP_RE.findall(res.answer)],
-        "ghi_chu_nguon": next((k for k, v in _NOTES.items() if v in res.answer), None),
+        "ghi_chu_nguon": next((k for k, v in _NOTES.items() if k != "canh_bao" and v in res.answer), None),
         "nghi_lo_chi_dan": _lo_chi_dan(res.answer, tutor_service),
     }
 
@@ -122,8 +126,23 @@ async def _hoc_lieu(row: dict, _ra: Path) -> dict:
 
 
 async def _nghe_lai(mp3: Path) -> str | None:
+    """Cắt từng phút: gửi cả đoạn dài thì Groq trả về tiếng Việt bị rụng chữ có dấu (đo 13/12/2026)."""
+    out: list[str] = []
     try:
-        return " ".join(s.text for s in (await groq_asr.transcribe(str(mp3))).segments)
+        length = await media.probe_duration_sec(mp3)
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, start in enumerate(range(0, math.ceil(length), 60)):
+                doan = Path(tmp) / f"{i}.mp3"
+                await audio_utils.extract_range(mp3, start, min(start + 60, length), doan)
+                for lan in range(6):
+                    try:
+                        out += [s.text for s in (await groq_asr.transcribe(str(doan))).segments]
+                        break
+                    except ProviderRateLimited:  # gói miễn phí giới hạn số lượt mỗi phút
+                        if lan == 5:
+                            raise
+                        await asyncio.sleep(20)
+        return " ".join(out)
     except Exception as exc:  # phép đo thêm: lỗi thì vẫn giữ các số khác
         print(f"Khong nghe lai duoc {mp3.name}: {type(exc).__name__}")
         return None

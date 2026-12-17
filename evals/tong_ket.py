@@ -250,6 +250,7 @@ _NHOM = {
 _GHI_CHU = {
     None: "Không có ghi chú", "web": "Bài giảng không đề cập, lấy từ Google", "kien_thuc_chung": "Bài giảng không đề cập, kiến thức chung của AI",
     "web_khong_nguon": "Có tìm Google nhưng không có nguồn để dẫn", "bai_khac": "Nội dung có ở bài khác trong khóa", "thieu_moc": "Theo bài giảng nhưng thiếu mốc thời gian",
+    "nhay_cam_nguon_yeu": "Chủ đề nhạy cảm, chưa có nguồn chính thống", "nhay_cam_khong_nguon": "Chủ đề nhạy cảm, không có nguồn nên không trả lời",
 }
 _CO = {
     "UNTRANSLATED": "Chưa dịch", "SILENT": "Không có tiếng", "CUT_OFF": "Bị cắt cuối câu", "NUMBER_MISMATCH": "Nghi sai con số",

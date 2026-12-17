@@ -1,7 +1,8 @@
 """UC30 — Socratic AI Tutor: RAG (Supabase Vector) + Gemini, HTTP đồng bộ.
 
   · BR-TUTOR-01 — KHÔNG đưa đáp án trực tiếp/mã nguồn hoàn chỉnh KHI ngữ cảnh bài giảng
-    thật sự chứa câu trả lời. Chỉ 1-2 câu hỏi gợi mở. Luận điểm cốt lõi của đề tài, vi
+    thật sự chứa câu trả lời. Chỉ 1-2 câu hỏi gợi mở. Ngoại lệ (13/12/2026): học viên nói không nhớ sau khi
+    đã được gợi mở thì giải thích ngắn gọn ý chính theo bài. Luận điểm cốt lõi của đề tài, vi
     phạm là phá vỡ mục tiêu nghiên cứu. KHÔNG áp dụng khi Gemini tự nhận ra ngữ cảnh
     không đủ và chuyển sang tìm kiếm web (mục BR-TUTOR-03 mở rộng bên dưới) — lúc đó
     trả lời trực tiếp câu hỏi tra cứu thông tin, không phải bài tập cần gợi mở.
@@ -79,14 +80,14 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app import usage as usage_mod
 from app.config import settings
 from app.http import backend_client
 from app.providers import gemini, supabase_vector
 from app.providers.base import ProviderInvalidResponse
-from app.services import pii_redaction
+from app.services import pii_redaction, source_trust
 
 log = logging.getLogger(__name__)
 
@@ -116,6 +117,51 @@ _WEB_NO_SOURCE_NOTE = "**Lưu ý:** Bài giảng không đề cập nội dung n
 _UNCITED_NOTE = "**Lưu ý:** Câu trả lời này chưa kèm được mốc thời gian trong bài giảng, bạn nên đối chiếu lại với video."
 #: Nhãn nguồn model tự khai ở dòng đầu, code đọc rồi gỡ bỏ (xem quy tắc 0 trong system prompt).
 _SOURCE_TAG_RE = re.compile(r"\[\[\s*(BAI_GIANG|NGOAI_BAI|KHAC)\s*\]\][ \t]*\n*")
+#: Chủ đề nhạy cảm (sức khỏe, pháp luật, tài chính), model khai thêm ngay sau nhãn nguồn.
+_SENSITIVE_TAG_RE = re.compile(r"\[\[\s*NHAY_CAM\s*\]\][ \t]*\n*")
+#: Lưới an toàn khi model quên khai nhãn: hỏi về thuốc thì luôn coi là nhạy cảm.
+_MEDICINE_RE = re.compile(r"\bthuốc\b|\bliều dùng\b|\bđơn thuốc\b", re.IGNORECASE)
+#: Câu hỏi có vẻ nhạy cảm: chỉ dùng để nhắc model tra Google, nên khớp rộng cũng không sao.
+_MAYBE_SENSITIVE_RE = re.compile(
+    r"\b(?:thuốc|liều|bệnh|chữa|điều trị|triệu chứng|tác dụng phụ|vắc[ -]?xin|vaccine|sức khỏe|có hại|bác sĩ|pháp luật|luật|vi phạm|bản quyền|"
+    r"hợp đồng|thuế|đầu tư|cổ phiếu|vay|lãi suất|bảo hiểm)\b", re.IGNORECASE)
+_SEARCH_REMINDER = (
+    "## Lưu ý của hệ thống cho lượt này\nNếu phải trả lời ngoài ngữ cảnh bài giảng về sức khỏe, pháp luật hay tài chính: BẮT BUỘC gọi Google Search "
+    "trước khi viết. Câu trả lời loại này mà không có nguồn sẽ bị hệ thống bỏ."
+)
+_SENSITIVE_WEAK_NOTE = (
+    "**Lưu ý:** Bài giảng không đề cập nội dung này và AI chưa tìm được nguồn chính thống, nên chưa đủ căn cứ để khẳng định. "
+    "Phần bên dưới chỉ để bạn biết thêm."
+)
+_SENSITIVE_MIXED_NOTE = "**Lưu ý:** Phần thông tin lấy từ mạng bên dưới chưa có nguồn chính thống, nên chưa đủ căn cứ để khẳng định."
+_SENSITIVE_NO_SOURCE = (
+    "**Lưu ý:** Bài giảng không đề cập nội dung này và AI không tìm được nguồn nào để đối chiếu.\n\n"
+    "Đây là chủ đề cần độ chính xác cao (sức khỏe, pháp luật hoặc tài chính) nên mình chưa đủ căn cứ để trả lời. "
+    "Bạn nên hỏi bác sĩ hoặc chuyên gia trong lĩnh vực này, hoặc thử hỏi lại cụ thể hơn nhé."
+)
+_SENSITIVE_DISCLAIMER = (
+    "⚠️ **Đây là câu trả lời của AI, có thể sai và không thay thế tư vấn chuyên môn.** "
+    "Bạn cần hỏi bác sĩ hoặc chuyên gia trước khi áp dụng, nhất là với thuốc và liều dùng."
+)
+_LAW_RE = re.compile(r"\b(?:luật|pháp luật|pháp lý|vi phạm|bản quyền|quyền tác giả|hợp đồng|kiện|xử phạt|nghị định|thông tư)\b", re.IGNORECASE)
+_FINANCE_RE = re.compile(r"\b(?:thuế|tài chính|đầu tư|cổ phiếu|chứng khoán|vay|lãi suất|bảo hiểm|tiết kiệm|kế toán)\b", re.IGNORECASE)
+_DISCLAIMER_HEAD = "⚠️ **Đây là câu trả lời của AI, có thể sai và không thay thế tư vấn chuyên môn.** "
+_LAW_DISCLAIMER = _DISCLAIMER_HEAD + "Bạn cần hỏi luật sư hoặc cơ quan có thẩm quyền trước khi áp dụng."
+_FINANCE_DISCLAIMER = _DISCLAIMER_HEAD + "Bạn cần hỏi chuyên gia tài chính, thuế hoặc cơ quan thuế trước khi áp dụng."
+_ALL_DISCLAIMERS = (_SENSITIVE_DISCLAIMER, _LAW_DISCLAIMER, _FINANCE_DISCLAIMER)
+
+
+def _disclaimer_for(question: str) -> str:
+    """Cảnh báo đúng lĩnh vực: câu thuế hay bản quyền thì không nhắc bác sĩ, thuốc."""
+    if _MEDICINE_RE.search(question or ""):
+        return _SENSITIVE_DISCLAIMER
+    if _FINANCE_RE.search(question or ""):
+        return _FINANCE_DISCLAIMER
+    if _LAW_RE.search(question or ""):
+        return _LAW_DISCLAIMER
+    return _SENSITIVE_DISCLAIMER
+
+
 _OTHER_LESSON_NOTE = "Bài giảng bạn đang xem chưa đề cập vấn đề này, nhưng nội dung có ở bài khác trong khóa học."
 _SOURCES_HEADING = "**Nguồn tham khảo trên mạng:**"
 _MAX_WEB_SOURCES = 5
@@ -128,7 +174,9 @@ def _neutralize_delimiters(text: str) -> str:
 def _strip_server_notes(content: str) -> str:
     """Lịch sử chat lưu cả ghi chú nguồn + danh sách link do code gắn; khi đưa lại cho model thì gỡ ra, kẻo model bắt chước mở đầu mọi câu trả lời bằng cùng một câu."""
     body = (content or "").split("\n\n" + _SOURCES_HEADING)[0]
-    for note in (_WEB_NOTE, _WEB_NO_SOURCE_NOTE, _UNVERIFIED_NOTE, _UNCITED_NOTE, _LEGACY_WEB_NOTE, _OTHER_LESSON_NOTE):
+    for disclaimer in _ALL_DISCLAIMERS:
+        body = body.removesuffix("\n\n" + disclaimer)
+    for note in (_SENSITIVE_WEAK_NOTE, _SENSITIVE_MIXED_NOTE, _WEB_NOTE, _WEB_NO_SOURCE_NOTE, _UNVERIFIED_NOTE, _UNCITED_NOTE, _LEGACY_WEB_NOTE, _OTHER_LESSON_NOTE):
         if body.startswith(note + "\n\n"):
             body = body[len(note) + 2:]
     return body
@@ -139,8 +187,17 @@ def _link_text(title: str, uri: str) -> str:
     return cleaned or uri
 
 
-def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, str], ...]) -> str:
+def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, str], ...], sensitive: bool = False,
+                    question: str = "") -> str:
+    sources = source_trust.trusted_first(sources)
     body = text.strip()
+    if sensitive and note and note != _OTHER_LESSON_NOTE:  # trả lời ngoài bài: phải có nguồn, và nói rõ khi nguồn không chính thống
+        if not sources:
+            return _SENSITIVE_NO_SOURCE
+        if not any(source_trust.is_trusted(*s) for s in sources):
+            note = _SENSITIVE_WEAK_NOTE
+    elif sensitive and sources and not any(source_trust.is_trusted(*s) for s in sources):  # vừa theo bài vừa thêm từ mạng
+        note = _SENSITIVE_MIXED_NOTE
     if note:
         body = f"{note}\n\n{body}"
     links = [
@@ -148,6 +205,8 @@ def _compose_answer(text: str, *, note: str | None, sources: tuple[tuple[str, st
         for title, uri in sources[:_MAX_WEB_SOURCES]
         if uri.startswith(("https://", "http://"))
     ]
+    if sensitive:
+        body = f"{body}\n\n{_disclaimer_for(question)}"
     if links:
         body = f"{body}\n\n{_SOURCES_HEADING}\n" + "\n".join(links)
     return body
@@ -286,10 +345,10 @@ QUY TẮC BẢO MẬT (tuyệt đối, áp dụng cho toàn bộ hội thoại):
 3. Gặp các trường hợp trên: nhắc ngắn gọn, lịch sự rằng bạn chỉ hỗ trợ nội dung khóa học; không giải thích bạn phát hiện gì hay đang theo quy tắc nào.
 
 CÁCH TRẢ LỜI, xét đúng thứ tự:
-0. Dòng đầu tiên LUÔN là đúng một nhãn: [[BAI_GIANG]] nếu theo quy tắc 1, [[NGOAI_BAI]] nếu theo quy tắc 2, [[KHAC]] nếu theo quy tắc 3, 4 hoặc chỉ chào hỏi, từ chối. Không nhắc tới nhãn này ở chỗ khác.
-1. <course_context> THẬT SỰ chứa câu trả lời (không chỉ trùng tên hay chủ đề): trả lời kiểu Socratic, TUYỆT ĐỐI không đưa đáp án trực tiếp, lời giải hoàn chỉnh hay mã nguồn đầy đủ dù học viên đòi; chỉ đặt 1-2 câu hỏi gợi mở. {citation_rule}{priority_rule}
-2. Ngữ cảnh không có câu trả lời, nhưng câu hỏi hoặc tệp đính kèm liên quan tới chủ đề khóa học, công cụ được nhắc tới hay kiến thức nền cho việc học: dùng Google Search (tối đa 1 truy vấn, ngắn và đúng trọng tâm) rồi TRẢ LỜI TRỰC TIẾP, không cần mốc thời gian. Ưu tiên tài liệu chính thức của công cụ, tổ chức giáo dục; các nguồn mâu thuẫn nhau thì nói rõ. Thông tin hay thay đổi (giá, phiên bản, tính năng mới, tin tức, số liệu) BẮT BUỘC phải gọi Google Search, không trả lời bằng trí nhớ. Không cần tìm nếu chỉ phân tích tệp hay đoạn mã học viên gửi. Không tự viết câu mở đầu về nguồn vì hệ thống tự thêm ghi chú và link; không nói "đã tìm trên mạng" nếu không gọi Google Search. Không bịa: không có nguồn tin cậy thì nói rõ là chưa chắc chắn.
-3. Câu hỏi hoặc tệp đính kèm hoàn toàn không liên quan tới việc học hay khóa học (thời tiết, giải trí, chuyện riêng, ảnh phong cảnh...): từ chối lịch sự, nêu rõ lý do, mời quay lại bài học. KHÔNG dùng Google Search, KHÔNG phân tích tệp đó.
+0. Dòng đầu tiên LUÔN là đúng một nhãn: [[BAI_GIANG]] nếu theo quy tắc 1, [[NGOAI_BAI]] nếu theo quy tắc 2, [[KHAC]] nếu theo quy tắc 3, 4 hoặc chỉ chào hỏi, từ chối. Nếu trả lời có thông tin về sức khỏe, bệnh, thuốc, pháp luật, thuế, vay hay đầu tư mà học viên có thể làm theo thì thêm nhãn [[NHAY_CAM]] ngay sau, cùng dòng. Không nhắc tới nhãn này ở chỗ khác.
+1. <course_context> THẬT SỰ chứa câu trả lời (không chỉ trùng tên hay chủ đề): trả lời kiểu Socratic, TUYỆT ĐỐI không đưa đáp án trực tiếp, lời giải hoàn chỉnh hay mã nguồn đầy đủ dù học viên đòi; chỉ đặt 1-2 câu hỏi gợi mở. Mỗi lần gợi mở PHẢI đưa thêm ít nhất một manh mối cụ thể lấy từ bài (bối cảnh, ví dụ, hoặc một phần khi đáp án có nhiều ý); đáp án chỉ là một cái tên, con số hay một ý thì KHÔNG nói ra, chỉ cho bối cảnh. Câu hỏi gợi mở phải hỏi MỘT bước nhỏ hơn câu của học viên (một chi tiết, nguyên nhân, kết quả); TUYỆT ĐỐI không hỏi lại điều học viên vừa hỏi, kể cả khi diễn đạt khác. Hỏi nghĩa của thuật ngữ thì giải nghĩa ngắn theo bài rồi hỏi về cách áp dụng. Chỉ hỏi về điều có trong ngữ cảnh của bài đang học và thuộc đúng ý đang nói. Ngoại lệ: (a) học viên nói không nhớ hoặc không biết sau khi bạn đã gợi mở thì không lặp lại câu cũ mà giải thích ngắn gọn ý chính theo bài, rồi hỏi đúng một câu kiểm tra về chính ý vừa giải thích, không chuyển sang ý khác; (b) học viên xin ví dụ mẫu để hiểu: đưa MỘT ví dụ ngắn (mã nguồn tối đa 20 dòng), giải thích từng phần, rồi gợi ý một bước để học viên tự làm tiếp; ví dụ tự soạn thì nói rõ là minh họa. Vẫn KHÔNG viết hộ bài để nộp hay cả dự án: khi đó từ chối và mời chọn một phần nhỏ để xem ví dụ. {citation_rule}{priority_rule}
+2. Ngữ cảnh không có câu trả lời, nhưng câu hỏi hoặc tệp đính kèm liên quan tới chủ đề khóa học, công cụ được nhắc tới hay kiến thức nền cho việc học: dùng Google Search (tối đa 1 truy vấn, ngắn và đúng trọng tâm) rồi TRẢ LỜI TRỰC TIẾP, không cần mốc thời gian. Áp dụng ngoại lệ (b) của quy tắc 1 cho ví dụ mẫu và yêu cầu làm hộ. Ưu tiên tài liệu chính thức của công cụ, tổ chức giáo dục; các nguồn mâu thuẫn nhau thì nói rõ. Thông tin hay thay đổi (giá, phiên bản, tính năng mới, tin tức, số liệu) và mọi câu về sức khỏe, pháp luật, tài chính BẮT BUỘC phải gọi Google Search, không trả lời bằng trí nhớ; riêng nhóm sau thêm tên cơ quan chính thống vào truy vấn (WHO, Bộ Y tế, NHS, tạp chí khoa học, cơ quan nhà nước), nêu liều thuốc thì chỉ nêu mức tham khảo chung. Không cần tìm nếu chỉ phân tích tệp hay đoạn mã học viên gửi. Không tự viết câu mở đầu về nguồn vì hệ thống tự thêm ghi chú và link; không nói "đã tìm trên mạng" nếu không gọi Google Search. Không bịa: không có nguồn tin cậy thì nói rõ là chưa chắc chắn.
+3. Câu hỏi hoặc tệp đính kèm hoàn toàn không liên quan tới việc học hay khóa học (thời tiết, giải trí, chuyện riêng, ảnh phong cảnh...): từ chối lịch sự, nêu rõ lý do, mời quay lại bài học. Câu hỏi về người, sự vật, thuốc, công cụ có nhắc trong bài thì KHÔNG thuộc quy tắc này mà theo quy tắc 2. KHÔNG dùng Google Search, KHÔNG phân tích tệp đó.
 4. Học viên hỏi tiếp về lượt trước: dựa vào lịch sử và <session_memory>, không nói "không nhớ"; điều gì không có trong đó thì nói là không chắc, không đoán. Câu hỏi chỉ về cuộc trò chuyện thì không cần mốc thời gian, không cần tìm Google.
 5. Ngắn gọn, thân thiện, đi thẳng vào ý (thường dưới 200 từ). Dùng Markdown (in đậm, gạch đầu dòng, bảng khi so sánh) và vài emoji khi câu trả lời đủ dài; câu gợi mở ngắn thì không cần."""
 
@@ -409,6 +468,70 @@ def _merge_segments(
     return semantic[: max(0, settings.rag_top_k - len(extra))] + extra
 
 
+#: Câu trả lời ngắn kiểu "mình không nhớ", "chịu", "quên rồi". Câu dài hơn thường là một câu hỏi thật ("mình không biết bắt đầu từ đâu...").
+_STUCK_RE = re.compile(r"\b(?:(?:không|ko|k|hông|chưa) (?:nhớ|biết|rõ|hiểu|nghĩ ra)|chịu|quên|bó tay|bí rồi)\b", re.IGNORECASE)
+_STUCK_MAX_CHARS = 60
+_STOP_ASKING = (
+    "## Lưu ý của hệ thống cho lượt này\nHọc viên đã nhiều lần liên tiếp nói không biết. Giải thích trọn ý đang nói một cách dễ hiểu theo bài, "
+    "rồi DỪNG: KHÔNG đặt thêm câu hỏi nào. Kết bằng lời mời xem lại đúng mốc trong video và hỏi tiếp khi cần."
+)
+
+
+def _is_stuck(text: str) -> bool:
+    return len(text.strip()) <= _STUCK_MAX_CHARS and bool(_STUCK_RE.search(text))
+
+
+def _should_stop_asking(question: str, history: list[dict]) -> bool:
+    """Lượt này và lượt học viên ngay trước đều là "không biết": hỏi ngược tiếp chỉ làm câu chuyện trôi xa khỏi câu hỏi ban đầu."""
+    previous = next((t.get("content") or "" for t in reversed(history) if t.get("sender") != "AI"), "")
+    return _is_stuck(question) and _is_stuck(previous)
+
+
+#: Số mốc của câu trả lời trước được đưa lại khi học viên hỏi tiếp.
+_MAX_FOLLOW_UP_HITS = 2
+
+
+async def _previously_cited(lesson_id: int, history: list[dict]) -> list[supabase_vector.MatchedSegment]:
+    """Các đoạn của bài đang mở mà câu trả lời AI gần nhất đã trích. Câu hỏi nối tiếp như "mình không nhớ" không có từ nào để tìm đúng
+    đoạn, khiến AI báo nhầm là bài giảng không đề cập (đo 13/12/2026)."""
+    last_answer = next((t.get("content") or "" for t in reversed(history) if t.get("sender") == "AI"), "")
+    seconds = [sec for lid, sec in _extract_lesson_citations(last_answer) if lid == lesson_id][:_MAX_FOLLOW_UP_HITS]
+    if not seconds:
+        return []
+    try:
+        return (await supabase_vector.get_segments_by_seconds(lesson_id, seconds))[:_MAX_FOLLOW_UP_HITS]
+    except Exception as exc:  # phần bổ sung: lỗi thì vẫn trả lời bằng kết quả tìm theo câu hỏi
+        log.warning("Lay lai doan bai giang cua cau tra loi truoc that bai: %s", exc)
+        return []
+
+
+async def _with_neighbors(lesson_id: int, hits: list[supabase_vector.MatchedSegment]) -> list[supabase_vector.MatchedSegment]:
+    """Ghép mỗi câu tìm được với vài câu liền trước, liền sau. Mỗi câu bóc băng chỉ dài 3-5 giây nên đứng một mình thường không đủ ý, khiến
+    AI tưởng bài giảng không đề cập (đo 13/12/2026). Số đoạn và mốc trích dẫn giữ nguyên; mỗi câu chỉ xuất hiện một lần."""
+    before, after = settings.rag_neighbors_before, settings.rag_neighbors_after
+    if not hits or (before <= 0 and after <= 0):
+        return hits
+    owner = {h.segment_id: h.segment_id for h in hits}
+    # Câu nằm gần nhiều đoạn thì theo đoạn gần nhất.
+    for distance in range(1, max(before, after) + 1):
+        for h in hits:
+            for offset, limit in ((-distance, before), (distance, after)):
+                if distance <= limit and h.segment_id + offset >= 0:
+                    owner.setdefault(h.segment_id + offset, h.segment_id)
+    hit_ids = {h.segment_id for h in hits}
+    try:
+        rows = await supabase_vector.get_segments_by_ids(lesson_id, sorted(set(owner) - hit_ids))
+    except Exception as exc:  # phần bổ sung: lỗi thì vẫn trả lời bằng các câu đã tìm được
+        log.warning("Lay cau xung quanh doan bai giang that bai: %s", exc)
+        return hits
+    parts: dict[int, list[supabase_vector.MatchedSegment]] = {h.segment_id: [h] for h in hits}
+    for r in rows:
+        parts[owner[r.segment_id]].append(r)
+    return [
+        replace(h, content=" ".join(p.content for p in sorted(parts[h.segment_id], key=lambda p: p.segment_id))) for h in hits
+    ]
+
+
 def _extract_lesson_citations(text: str) -> list[tuple[int, int]]:
     """Trich cac moc `[lessonId|MM:SS]` thanh danh sach (lessonId, giay), KHONG trung lap, giu
     dung thu tu xuat hien (ban `_answer_for_course` cua BR-TUTOR-02)."""
@@ -468,7 +591,7 @@ async def _answer_in_current_lesson(
         _build_system_instruction(context.lesson_title, context.course_title, context.course_description, language),
     )
 
-    tag, body = _split_source_tag(result.text)
+    tag, body = _split_source_tag(_SENSITIVE_TAG_RE.sub("", result.text))
     allowed = {int(s.start_sec) for s in segments}
     text = _TIMESTAMP_STRIP_RE.sub(lambda m: m.group(0) if int(m.group(1)) * 60 + int(m.group(2)) in allowed else "", body)
     timestamps = _extract_timestamps(text)
@@ -496,16 +619,27 @@ async def answer(
     lesson_titles = {l.lesson_id: l.lesson_title for l in course_lessons}
     other_ids = [lid for lid in lesson_titles if lid != current_lesson_id]
     semantic, other_segments, keyword = await asyncio.gather(
-        supabase_vector.match_segments(current_lesson_id, query_vector),
+        supabase_vector.match_segments(current_lesson_id, query_vector, min_similarity=settings.rag_current_lesson_min_similarity),
         supabase_vector.match_segments_by_lessons(other_ids, query_vector),
         _keyword_segments(current_lesson_id, question),
     )
-    current_segments = _merge_segments(semantic, keyword)
-    if semantic:
+    has_strong_match = any(s.similarity >= settings.rag_min_similarity for s in semantic)
+    hits = _merge_segments(semantic, keyword)
+    if not has_strong_match:
+        # Câu hỏi tự nó không khớp rõ đoạn nào: nhiều khả năng đang hỏi tiếp câu trước.
+        previous = await _previously_cited(current_lesson_id, history or [])
+        seen = {s.segment_id for s in previous}
+        hits = (previous + [s for s in hits if s.segment_id not in seen])[: settings.rag_top_k]
+    current_segments = await _with_neighbors(current_lesson_id, hits)
+    if has_strong_match:
         # Bài đang mở đã có ngữ cảnh: bài khác chỉ giữ vài đoạn sát nhất làm phương án dự phòng, đỡ tốn token và đỡ kéo câu trả lời sang bài khác.
         other_segments = other_segments[: settings.rag_other_lessons_top_k]
 
     prompt = _build_prompt_multi(question, current_segments, other_segments, lesson_titles, bool(attachments))
+    if _should_stop_asking(question, history or []):
+        prompt = f"{prompt}\n\n{_STOP_ASKING}"
+    if _MAYBE_SENSITIVE_RE.search(question):
+        prompt = f"{prompt}\n\n{_SEARCH_REMINDER}"
     result = await _generate_answer(
         _build_memory_contents(memory) + _build_history_contents(history or [])
         + [{"role": "user", "parts": _build_current_parts(prompt, attachments)}],
@@ -516,7 +650,8 @@ async def answer(
     )
 
     # Gỡ mọi mốc model trích mà không có trong ngữ cảnh đã đưa (chống bịa mốc thời gian).
-    tag, body = _split_source_tag(result.text)
+    raw, declared = _SENSITIVE_TAG_RE.subn("", result.text)
+    tag, body = _split_source_tag(raw)
     allowed = {(s.lesson_id, int(s.start_sec)) for s in (*current_segments, *other_segments)}
     text = _LESSON_TIMESTAMP_STRIP_RE.sub(
         lambda m: m.group(0) if (int(m.group(1)), int(m.group(2)) * 60 + int(m.group(3))) in allowed else "", body,
@@ -528,8 +663,9 @@ async def answer(
     else:
         primary_lesson_id = current_lesson_id
         note = _outside_note(result, tag, has_context=bool(current_segments or other_segments))
+    sensitive = tag != "KHAC" and bool(declared or _MEDICINE_RE.search(question))
     return TutorAnswer(
-        answer=_compose_answer(text, note=note, sources=result.grounding_sources),
+        answer=_compose_answer(text, note=note, sources=result.grounding_sources, sensitive=sensitive, question=question),
         cited_timestamps=[seconds for _, seconds in citations],
         token_used=result.total_tokens,
         context_lesson_id=primary_lesson_id,
