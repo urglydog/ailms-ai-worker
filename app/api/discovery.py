@@ -51,6 +51,8 @@ class CourseCardDto(BaseModel):
     is_free: bool
     rating: float
     level_label: str
+    # Ảnh bìa khóa học (17/12/2026) — trước đây thẻ trong khung chat không có ảnh. None khi khóa chưa có ảnh.
+    thumbnail_url: str | None = None
 
 
 class DiscoveryChatResponse(BaseModel):
@@ -261,7 +263,8 @@ async def chat(request: DiscoveryChatRequest) -> DiscoveryChatResponse:
                     price_label=price_label,
                     is_free=c.get("isFree", False),
                     rating=float(c.get("avgRating", 0)),
-                    level_label=c.get("level", "ALL")
+                    level_label=c.get("level", "ALL"),
+                    thumbnail_url=c.get("thumbnailUrl") or None,
                 ))
             log.info("Discovery: pool=%d sau_loc=%d tu_khoa=%d tu_khoa_en=%d tra=%d chat_luong=%s cach=%s",
                      len(content), len(filtered), len(tokens), len(tokens_en), len(courses), selection.quality,
